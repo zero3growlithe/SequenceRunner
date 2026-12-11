@@ -42,6 +42,14 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
   (a new popup, a progress bar, a calendar) means adding an implicit `Style` in `Themes/Dark.xaml`, otherwise
   it comes out light.
 
+* **The captured picture is data, not a file.** `ActionDefinition.TemplateImage` holds a base64 PNG, so a
+  sequence file stays self-contained and portable. Keep it that way (no sidecar images, no extra folders):
+  `MainWindow.Clone` copies every action field, and a new field that is not copied silently disappears the
+  first time a step is edited, duplicated or undone.
+* **Screen matching is grey-value mean absolute difference** (`Services/ImageTemplate.cs`): a sparse seed pass,
+  a coarse pass on every second/third pixel with early exit, then a full-resolution refinement around the
+  candidates. Keep the early exit — without it a 4K screen takes seconds per look.
+
 ## Layout
 
 * `Models/` — plain data: `SequenceModels` (sequence, step, row), `TriggerDefinition`, `ActionDefinition`,

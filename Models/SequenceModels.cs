@@ -75,6 +75,10 @@ public sealed class SequenceStep
         {
             return !string.IsNullOrWhiteSpace(Action.CommandLine);
         }
+        if (Action.Kind == ActionKind.ClickImage)
+        {
+            return !string.IsNullOrWhiteSpace(Action.TemplateImage);
+        }
         return true;
     }
 

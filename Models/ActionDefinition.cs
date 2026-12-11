@@ -32,6 +32,9 @@ public enum ActionKind
 
     /// <summary>Run a command through cmd.exe.</summary>
     RunCommand,
+
+    /// <summary>Find a captured picture of a button on the screen and click its middle.</summary>
+    ClickImage,
 }
 
 public enum MouseButton
@@ -103,6 +106,18 @@ public sealed class ActionDefinition
     /// <summary>Wait for the command to finish before the next step starts.</summary>
     public bool WaitForExit { get; set; }
 
+    /// <summary>
+    /// The area to look for, taken from the screen and stored as a base64 PNG so the sequences file stays
+    /// self-contained and can be copied to another PC.
+    /// </summary>
+    public string TemplateImage { get; set; } = string.Empty;
+
+    /// <summary>How alike the pixels have to be, from 0 (anything) to 1 (pixel perfect).</summary>
+    public double MatchThreshold { get; set; } = 0.9;
+
+    /// <summary>How long the action keeps looking for the picture before it gives up.</summary>
+    public double SearchSeconds { get; set; } = 5;
+
     public string Describe()
     {
         switch (Kind)
@@ -138,9 +153,18 @@ public sealed class ActionDefinition
                 return "Open " + Shorten(Path, 60);
             case ActionKind.RunCommand:
                 return "Run " + Shorten(CommandLine, 60);
+            case ActionKind.ClickImage:
+                return TemplateImage.Length == 0
+                    ? "Click a button on screen (no picture yet)"
+                    : ClickText(Button, ClickCount) + " on a button found on screen (" + Percent(MatchThreshold) + " alike)";
             default:
                 return "Action";
         }
+    }
+
+    private static string Percent(double value)
+    {
+        return (value * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
     }
 
     private static string Shorten(string text, int limit)

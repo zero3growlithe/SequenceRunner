@@ -300,6 +300,63 @@
                                Margin="0,8,0,0" />
                 </StackPanel>
 
+                <!-- Action: click a button found on screen -->
+                <StackPanel x:Name="ActionImagePanel" Visibility="Collapsed">
+                    <TextBlock Text="Picture of the button" FontWeight="SemiBold" />
+                    <Border Background="{StaticResource SurfaceAltBrush}"
+                            BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Height="110"
+                            Margin="0,8,0,0">
+                        <Image x:Name="TemplatePreviewImage" Stretch="Uniform" Margin="4" />
+                    </Border>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="CaptureImageButton"
+                                Content="Draw on screen and capture"
+                                Click="CaptureImage_Click"
+                                Margin="0,0,8,0"
+                                ToolTip="Drag a rectangle around the button; the pixels inside it become the picture to look for" />
+                        <Button Content="Clear picture" Click="ClearImage_Click" />
+                    </WrapPanel>
+                    <TextBlock x:Name="ImageHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="How alike it has to be (%)" FontWeight="SemiBold" />
+                            <TextBox x:Name="MatchPercentTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Keep looking for (seconds)" FontWeight="SemiBold" />
+                            <TextBox x:Name="SearchSecondsTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Button" FontWeight="SemiBold" />
+                            <ComboBox x:Name="ImageButtonComboBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Clicks (2 = double click)" FontWeight="SemiBold" />
+                            <TextBox x:Name="ImageClickCountTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="The picture is compared grey value by grey value at exactly its own size, so leave the window as big as it was when the picture was taken and keep the rectangle tight around a part of the button that never changes. When the picture is not on screen the action keeps looking until the time above runs out."
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,10,0,0" />
+                </StackPanel>
+
                 <!-- Action: switch to a window -->
                 <StackPanel x:Name="ActionActivatePanel" Visibility="Collapsed">
                     <TextBlock Text="Window to switch to" FontWeight="SemiBold" />

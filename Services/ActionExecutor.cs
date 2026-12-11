@@ -65,6 +65,9 @@ public sealed class ActionExecutor : IDisposable
             case ActionKind.RunCommand:
                 return await RunCommandAsync(action, token).ConfigureAwait(false);
 
+            case ActionKind.ClickImage:
+                return await ClickImageAsync(action, token).ConfigureAwait(false);
+
             case ActionKind.Notification:
                 string title = string.IsNullOrWhiteSpace(action.Title) ? AppInfo.ProductName : action.Title;
                 BalloonRequested?.Invoke(this, (title, action.Message));
@@ -103,6 +106,35 @@ public sealed class ActionExecutor : IDisposable
             return "Switched to " + process + " — " + entry.Title;
         }
         throw new InvalidOperationException(process + " has no open window right now.");
+    }
+
+    /// <summary>
+    /// Looks for the captured picture of a button and clicks its middle. The search repeats until the picture
+    /// shows up or the step's patience runs out, so an action can wait for a dialog to appear on its own.
+    /// </summary>
+    private static async Task<string> ClickImageAsync(ActionDefinition action, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(action.TemplateImage))
+        {
+            throw new InvalidOperationException("The step has no picture of the button yet.");
+        }
+        TemplateMatch? match = await ImageTemplate
+            .LocateAsync(action.TemplateImage, action.MatchThreshold, action.SearchSeconds, token)
+            .ConfigureAwait(false);
+        if (match is null)
+        {
+            throw new InvalidOperationException(
+                "The button was not found on screen within "
+                + action.SearchSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)
+                + " s at " + (action.MatchThreshold * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "% alike.");
+        }
+        Win32Input.Click(
+            match.CenterX,
+            match.CenterY,
+            action.Button == MouseButton.Right,
+            action.Button == MouseButton.Middle,
+            action.ClickCount);
+        return "Clicked the picture at " + match.Describe();
     }
 
     /// <summary>Opens a program, document, folder or shortcut the way a double click in Explorer would.</summary>

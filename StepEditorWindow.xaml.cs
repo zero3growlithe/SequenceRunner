@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media.Imaging;
 using SequenceRunner.Models;
 using SequenceRunner.Native;
 using SequenceRunner.Services;
@@ -54,6 +55,9 @@ public partial class StepEditorWindow : Window
     private ActionKind rememberedAction = ActionKind.MouseClick;
 
     private bool suppressKindEvents;
+
+    /// <summary>Base64 PNG of the area to look for; edited only by the capture and clear buttons.</summary>
+    private string templateImage = string.Empty;
 
     public StepEditorWindow(SequenceStep step)
     {
@@ -141,6 +145,13 @@ public partial class StepEditorWindow : Window
         TelegramChatOverrideTextBox.Text = action.TelegramChatId;
         NotifyTitleTextBox.Text = action.Title;
         NotifyMessageTextBox.Text = action.Message;
+        templateImage = action.TemplateImage;
+        MatchPercentTextBox.Text = (action.MatchThreshold * 100).ToString("0", CultureInfo.InvariantCulture);
+        SearchSecondsTextBox.Text = action.SearchSeconds.ToString("0.#", CultureInfo.InvariantCulture);
+        ImageButtonComboBox.ItemsSource = new[] { "Left", "Right", "Middle" };
+        ImageButtonComboBox.SelectedIndex = (int)action.Button;
+        ImageClickCountTextBox.Text = action.ClickCount.ToString(CultureInfo.InvariantCulture);
+        UpdateTemplatePreview();
         WindowComboBox.Text = action.TargetProcess;
         ActivateTitleTextBox.Text = action.TargetTitle;
         OpenPathTextBox.Text = action.Path;
@@ -203,6 +214,7 @@ public partial class StepEditorWindow : Window
         else
         {
             options.Add(KindOption.ForAction(ActionKind.MouseClick, "Click at a screen position"));
+            options.Add(KindOption.ForAction(ActionKind.ClickImage, "Click a button found on screen"));
             options.Add(KindOption.ForAction(ActionKind.KeyPress, "Press a key combination"));
             options.Add(KindOption.ForAction(ActionKind.TypeText, "Type a text"));
             options.Add(KindOption.ForAction(ActionKind.Delay, "Pause"));
@@ -255,6 +267,7 @@ public partial class StepEditorWindow : Window
         SetVisible(ActionKeyPanel, !trigger && actionKind == ActionKind.KeyPress);
         SetVisible(ActionTextPanel, !trigger && actionKind == ActionKind.TypeText);
         SetVisible(ActionDelayPanel, !trigger && actionKind == ActionKind.Delay);
+        SetVisible(ActionImagePanel, !trigger && actionKind == ActionKind.ClickImage);
         SetVisible(ActionActivatePanel, !trigger && actionKind == ActionKind.ActivateWindow);
         SetVisible(ActionOpenPanel, !trigger && actionKind == ActionKind.OpenTarget);
         SetVisible(ActionCommandPanel, !trigger && actionKind == ActionKind.RunCommand);
@@ -509,6 +522,71 @@ public partial class StepEditorWindow : Window
         MessageTextBlock.Text = "Region taken: " + region.Describe() + ".";
     }
 
+    private void CaptureImage_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        RegionSelectorWindow selector = new RegionSelectorWindow();
+        bool accepted = selector.ShowDialog() == true;
+        ScreenRegion? region = selector.Result;
+        Show();
+        Activate();
+        if (!accepted || region is null)
+        {
+            MessageTextBlock.Text = "Nothing was captured.";
+            return;
+        }
+        try
+        {
+            templateImage = ImageTemplate.Capture(region);
+        }
+        catch (Exception exception)
+        {
+            MessageTextBlock.Text = "The screen could not be captured: " + exception.Message;
+            return;
+        }
+        UpdateTemplatePreview();
+        MessageTextBlock.Text = "Captured " + region.Width + "×" + region.Height + " at "
+            + region.X + ", " + region.Y + ".";
+    }
+
+    private void ClearImage_Click(object sender, RoutedEventArgs e)
+    {
+        templateImage = string.Empty;
+        UpdateTemplatePreview();
+        MessageTextBlock.Text = "The picture was cleared.";
+    }
+
+    /// <summary>Shows the captured area and says how big it is, so the user can see what will be looked for.</summary>
+    private void UpdateTemplatePreview()
+    {
+        if (templateImage.Length == 0)
+        {
+            TemplatePreviewImage.Source = null;
+            ImageHint.Text = "No picture yet: press \"Draw on screen and capture\" and drag a rectangle around the button.";
+            CaptureImageButton.Content = "Draw on screen and capture";
+            return;
+        }
+        try
+        {
+            byte[] bytes = Convert.FromBase64String(templateImage);
+            BitmapImage image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = new System.IO.MemoryStream(bytes);
+            image.EndInit();
+            image.Freeze();
+            TemplatePreviewImage.Source = image;
+            ImageHint.Text = "Picture taken: " + image.PixelWidth + "×" + image.PixelHeight
+                + " pixels. Take it again if the window changes size.";
+            CaptureImageButton.Content = "Draw on screen and capture again";
+        }
+        catch (Exception)
+        {
+            TemplatePreviewImage.Source = null;
+            ImageHint.Text = "The stored picture cannot be read; capture it again.";
+        }
+    }
+
     private void ShowRegion_Click(object sender, RoutedEventArgs e)
     {
         ScreenRegion region = RegionFromFields();
@@ -609,6 +687,14 @@ public partial class StepEditorWindow : Window
             HideWindow = HideWindowCheckBox.IsChecked == true,
             WaitForExit = WaitForExitCheckBox.IsChecked == true,
         };
+        if (action.Kind == ActionKind.ClickImage)
+        {
+            action.TemplateImage = templateImage;
+            action.MatchThreshold = Number(MatchPercentTextBox, "How alike", 30, 100) / 100.0;
+            action.SearchSeconds = Number(SearchSecondsTextBox, "Keep looking for", 0.5, 600);
+            action.Button = (MouseButton)Math.Max(0, ImageButtonComboBox.SelectedIndex);
+            action.ClickCount = (int)Number(ImageClickCountTextBox, "Clicks", 1, 10);
+        }
         if (action.Kind == ActionKind.ActivateWindow)
         {
             action.TargetTitle = ActivateTitleTextBox.Text.Trim();
@@ -651,6 +737,10 @@ public partial class StepEditorWindow : Window
         if (action.Kind == ActionKind.KeyPress && action.Keys.Length == 0)
         {
             return "Click the key box and press the combination to send.";
+        }
+        if (action.Kind == ActionKind.ClickImage && action.TemplateImage.Length == 0)
+        {
+            return "Draw a rectangle around the button first: the step clicks what that picture shows.";
         }
         if (action.Kind == ActionKind.ActivateWindow && action.TargetProcess.Length == 0)
         {

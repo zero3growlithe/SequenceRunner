@@ -49,6 +49,11 @@ Actions:
   Explorer, so `.bat`, `.exe`, `.lnk` and folders behave like a double click),
 * **run a command line command** through `cmd.exe`, optionally without a console and optionally waiting for
   the exit code,
+* **click a button found on screen** — draw a rectangle around the button once, the app keeps that picture and
+  clicks its middle when the sequence runs. The picture is looked for on the whole desktop, so the action also
+  works when the window moved; "how alike" (90 % by default) and "keep looking for" (5 s) decide how strict the
+  match is and how long it retries. The picture is compared at exactly its own size: leave the window as big as
+  it was when the rectangle was drawn,
 * **Telegram message** through your own bot,
 * **notification** in the Windows notification area.
 

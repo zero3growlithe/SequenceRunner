@@ -907,6 +907,17 @@ public partial class MainWindow : Window
                 Title = step.Action.Title,
                 UseSettingsChat = step.Action.UseSettingsChat,
                 TelegramChatId = step.Action.TelegramChatId,
+                TargetProcess = step.Action.TargetProcess,
+                TargetTitle = step.Action.TargetTitle,
+                Path = step.Action.Path,
+                Arguments = step.Action.Arguments,
+                CommandLine = step.Action.CommandLine,
+                WorkingDirectory = step.Action.WorkingDirectory,
+                HideWindow = step.Action.HideWindow,
+                WaitForExit = step.Action.WaitForExit,
+                TemplateImage = step.Action.TemplateImage,
+                MatchThreshold = step.Action.MatchThreshold,
+                SearchSeconds = step.Action.SearchSeconds,
             };
         }
         return copy;
