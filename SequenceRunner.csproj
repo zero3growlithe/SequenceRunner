@@ -12,7 +12,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SequenceRunner</AssemblyName>
     <RootNamespace>SequenceRunner</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <!-- The shell, the taskbar and the title bars take their icon from the executable. -->
     <ApplicationIcon>app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using SequenceRunner.Models;
 using SequenceRunner.Native;
 using SequenceRunner.Services;
@@ -78,6 +79,12 @@ public partial class StepEditorWindow : Window
         RebuildKinds();
         UpdateHints();
         UpdatePanels();
+
+        // The pickers report what they hold, so a choice or a typed name is always visible.
+        ProcessComboBox.SelectionChanged += (_, _) => UpdateProcessHint();
+        ProcessComboBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdateProcessHint()));
+        WindowComboBox.SelectionChanged += (_, _) => UpdateWindowHint();
+        WindowComboBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdateWindowHint()));
 
         CaptureBus.Handler = captureHandler;
         Closed += (_, _) =>
@@ -283,8 +290,8 @@ public partial class StepEditorWindow : Window
         ClickHint.Text = "Press " + shortcut + " anywhere with the cursor where the click belongs; the window comes back by itself.";
         KeyHint.Text = "Click the box, then press the combination. Backspace clears it.";
         TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings.";
-        ActivateHint.Text = "Picking a window from the list pins both the program and its title; type only a program name to accept any window of it.";
-        ProcessHint.Text = "Processes that are not running yet cannot be listed: type the name of the program you are about to start.";
+        UpdateProcessHint();
+        UpdateWindowHint();
         PickClickButton.Content = "Pick with " + shortcut;
         PickRegionButton.Content = pickingRegion ? "Waiting for the second corner…" : "Pick with " + shortcut;
     }
@@ -376,6 +383,22 @@ public partial class StepEditorWindow : Window
     }
 
     // ── Pickers ─────────────────────────────────────────────────────────────
+
+    private void UpdateProcessHint()
+    {
+        string chosen = TriggerDefinition.ShortProcessName(ProcessComboBox.Text ?? string.Empty);
+        ProcessHint.Text = chosen.Length == 0
+            ? "Nothing chosen yet: pick a process above, or type its name (without .exe) — a program that is not running yet cannot be listed."
+            : "\"" + chosen + "\" will be watched. Type another name or pick from the list at any time.";
+    }
+
+    private void UpdateWindowHint()
+    {
+        string chosen = (WindowComboBox.Text ?? string.Empty).Trim();
+        ActivateHint.Text = chosen.Length == 0
+            ? "Pick a window above, or type the name of the program — the title box is not needed then."
+            : "Chosen: " + chosen + ". The title box narrows it down when the program has several windows.";
+    }
 
     private void LoadProcessList()
     {
