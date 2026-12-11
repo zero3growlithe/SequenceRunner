@@ -33,7 +33,7 @@ until its condition is met, an action step does its work immediately. That makes
 Triggers:
 
 * **a number of seconds** passes,
-* a **program closes** (process name, optionally only one window of it),
+* a **program closes** or **opens** (process name picked from a list, optionally only one window of it),
 * **CPU / memory / disk / network / GPU** stays **below or above** a threshold for a number of seconds,
 * a **rectangle of the screen** changes by a percentage of its pixels.
 
@@ -43,10 +43,24 @@ Actions:
 * **key combination** (for example `Ctrl+Shift+S`), repeated if wanted,
 * **type a text**,
 * **pause**,
+* **switch to a window** of a running program — picked from the list of open windows, so the clicks and keys
+  that follow land in that program instead of whatever had the focus,
+* **open a program, document, folder or shortcut** (a `.ps1` goes to PowerShell, everything else through
+  Explorer, so `.bat`, `.exe`, `.lnk` and folders behave like a double click),
+* **run a command line command** through `cmd.exe`, optionally without a console and optionally waiting for
+  the exit code,
 * **Telegram message** through your own bot,
 * **notification** in the Windows notification area.
 
 Every sequence has a **Loop** check box: with it the list starts over when it ends, until the run is stopped.
+
+Every row in the sequence list has its own **Run/Stop** button, and **several sequences can run at the same
+time** — a clicker and a watchdog, for example. The button above the step list always belongs to the selected
+sequence. The tray menu can stop everything at once.
+
+**Delete** removes the selected step, or the selected sequence after asking. **Ctrl+Z** and **Ctrl+Y** undo
+and redo adding, removing, editing and moving steps (Ctrl+Shift+Z is a second redo); inside a text box those
+keys keep their usual meaning.
 
 ## Defining a click position (or a screen region) with the shortcut
 
@@ -57,8 +71,10 @@ The point of the whole capture shortcut is that it works **while another program
 3. Press the shortcut — **Insert** by default.
 4. The step editor comes back to the front with the position filled in. Save.
 
-The same shortcut takes the two corners of a screen-region trigger: press it once at the first corner and
-once at the opposite one. When no editor is open, the same shortcut adds a click step with the current
+A screen-region trigger can also be defined without the keyboard: **Draw on screen** darkens the desktop,
+drag the rectangle and let go, and the four numbers fill themselves in. **Show on screen** flashes the current
+rectangle for two seconds so it can be checked against the real screen. The shortcut route still works: press
+it once at the first corner and once at the opposite one. When no editor is open, the same shortcut adds a click step with the current
 position to the selected sequence.
 
 The shortcut is configurable in **Settings → Shortcuts**, together with the start/stop shortcut
@@ -68,7 +84,8 @@ The shortcut is configurable in **Settings → Shortcuts**, together with the st
 
 Everything sits behind the **Settings** button in the header:
 
-* close to the notification area instead of quitting, always on top,
+* close to the notification area instead of quitting (with that off, closing the window really ends the
+  app), always on top,
 * start when Windows starts, start hidden in the notification area,
 * both keyboard shortcuts (any combination, Backspace clears),
 * Telegram bot token and chat id, with a **Send a test message** button,
@@ -98,6 +115,9 @@ than only colouring them, because the default WPF templates paint their own ligh
 * Simulated clicks and keystrokes go to whatever window has the focus at that moment. The app does not
   activate a window for you, on purpose — see the notes in `Services/ActionExecutor.cs`.
 * A screen region is captured pixel by pixel, so keep the sampling interval sane for large regions.
+* Screen regions and clicks use physical pixels. On a mix of displays with different scaling factors the
+  drag-a-rectangle sheet is exact on the monitor it is used on and may be off by the scaling ratio on the
+  others.
 
 ## Building
 

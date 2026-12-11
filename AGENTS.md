@@ -26,6 +26,12 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
 * **Settings are edited as a copy.** `SettingsWindow` works on `AppSettings.Clone()` and only `App.ApplySettings`
   replaces the live object and persists it, so Cancel really cancels.
 * **Storage never throws at start-up.** A malformed file is copied to `<name>.broken` and defaults are used.
+* **Every sequence runs on its own.** `MainWindow.runs` maps a sequence id to a cancellation source; the
+  per-row Run/Stop button, the header button, the global shortcut and the tray menu all go through
+  `ToggleRun`/`StartSequence`/`StopSequence`. Never reintroduce a single "current run" field.
+* **Step changes go through `PushUndo` first.** Every mutation of `sequence.Steps` (insert, edit, delete,
+  move, drop) captures a deep copy of the list beforehand; `Undo`/`Redo` swap snapshots and reselect the
+  sequence. A new mutation path that forgets `PushUndo` silently breaks Ctrl+Z.
 * **The dark theme templates controls, not just colours them.** Adding a control that paints its own chrome
   (a new popup, a progress bar, a calendar) means adding an implicit `Style` in `Themes/Dark.xaml`, otherwise
   it comes out light.
@@ -55,3 +61,16 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
   shortcut would be the Alt key itself.
 * A modal step editor must consume **every** capture press (even ones it does not use), or the position
   leaks into the sequence behind the dialog.
+* The window and taskbar icon comes from the executable: `<ApplicationIcon>app.ico</ApplicationIcon>` in the
+  project file, plus `Window.Icon` on the main window (drawn at run time by `AppIcon`, like the tray icon).
+  Without the first one WPF windows fall back to the generic icon even though the tray looks right.
+* `ShutdownMode` is `OnMainWindowClose`. "Close to tray" works by *cancelling* the close in `OnClosing` and
+  hiding; with the option off the window really closes and the app exits. A WPF window that has been closed
+  cannot be shown again — `ShowMainWindow` therefore builds a replacement instead of poking the dead one,
+  which is what used to make the tray icon look broken.
+* `WindowEntry` is a namespace-level type in `SequenceRunner.Native`, not a nested one: refer to it as
+  `WindowEntry`, never `Win32Input.WindowEntry`.
+* The dark overlay that drags a screen region is positioned with `SetWindowPos` in **physical** pixels
+  (`Win32Input.PlaceOnVirtualScreen`) because WPF's window coordinates are device independent; mouse points
+  are converted back with the DPI scale of the sheet. The highlight overlay sets `WS_EX_TRANSPARENT` so it
+  cannot swallow clicks while it flashes.
