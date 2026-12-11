@@ -36,7 +36,7 @@ public sealed class HotkeyDefinition
         {
             return null;
         }
-        if (Enum.TryParse(Key, true, out Key parsed) && parsed != Key.None)
+        if (Enum.TryParse(Key, true, out Key parsed) && parsed != System.Windows.Input.Key.None)
         {
             return parsed;
         }
