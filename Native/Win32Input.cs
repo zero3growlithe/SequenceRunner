@@ -10,7 +10,7 @@ namespace SequenceRunner.Native;
 /// The whole of the app's Win32 surface: simulated mouse and keyboard input, the cursor position, global
 /// hotkeys and the two window calls that bring a dialog back to the front.
 /// </summary>
-internal static class Win32Input
+public static class Win32Input
 {
     public const uint InputMouse = 0;
     public const uint InputKeyboard = 1;
