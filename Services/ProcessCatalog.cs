@@ -15,7 +15,7 @@ public static class ProcessCatalog
     public static List<string> RunningProcessNames()
     {
         SortedSet<string> names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Win32Input.WindowEntry entry in Win32Input.ListWindows())
+        foreach (WindowEntry entry in Win32Input.ListWindows())
         {
             if (entry.ProcessName.Length > 0)
             {
@@ -48,7 +48,7 @@ public static class ProcessCatalog
     }
 
     /// <summary>The windows that are open right now, for the switch-window action.</summary>
-    public static List<Win32Input.WindowEntry> OpenWindows()
+    public static List<WindowEntry> OpenWindows()
     {
         return Win32Input.ListWindows();
     }

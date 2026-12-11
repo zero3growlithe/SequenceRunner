@@ -87,7 +87,7 @@ public sealed class ActionExecutor : IDisposable
             throw new InvalidOperationException("The step has no window to switch to.");
         }
         string title = (action.TargetTitle ?? string.Empty).Trim();
-        foreach (Win32Input.WindowEntry entry in Win32Input.ListWindows())
+        foreach (WindowEntry entry in Win32Input.ListWindows())
         {
             if (!string.Equals(entry.ProcessName, process, StringComparison.OrdinalIgnoreCase))
             {
