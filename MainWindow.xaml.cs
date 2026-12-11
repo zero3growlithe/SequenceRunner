@@ -608,7 +608,8 @@ public partial class MainWindow : Window
         App.Executor.BalloonRequested += OnBalloonRequested;
         try
         {
-            await engine.RunAsync(sequence, cancellation.Token);
+            // Off the UI thread: the first metric sample builds performance counters, which is slow.
+            await Task.Run(() => engine.RunAsync(sequence, cancellation.Token), cancellation.Token);
         }
         catch (OperationCanceledException)
         {

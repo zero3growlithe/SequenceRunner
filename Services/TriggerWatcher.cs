@@ -181,29 +181,36 @@ public sealed class TriggerWatcher
             {
                 return false;
             }
-            if (titleFragment.Length == 0)
+            try
             {
-                return true;
-            }
-            foreach (Process process in processes)
-            {
-                try
+                if (titleFragment.Length == 0)
                 {
-                    if (process.MainWindowTitle.IndexOf(titleFragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+                }
+                foreach (Process process in processes)
+                {
+                    try
                     {
-                        return true;
+                        if (process.MainWindowTitle.IndexOf(titleFragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            return true;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // A process owned by another user or one that just exited: treat as no match.
                     }
                 }
-                catch (Exception)
-                {
-                    // A process owned by another user or one that just exited: treat as no match.
-                }
-                finally
+                return false;
+            }
+            finally
+            {
+                // Polling twice a second would leak one handle per running process otherwise.
+                foreach (Process process in processes)
                 {
                     process.Dispose();
                 }
             }
-            return false;
         }
         catch (Exception)
         {

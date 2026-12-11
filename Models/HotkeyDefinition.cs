@@ -48,6 +48,54 @@ public sealed class HotkeyDefinition
         return new HotkeyDefinition { Modifiers = Modifiers, Key = Key };
     }
 
+    /// <summary>
+    /// Reads a chord written as text — "Ctrl+Shift+S", "Alt+F4", "Enter" — back into a definition. Unknown
+    /// words are ignored and a missing key leaves the definition empty, so a hand-edited file cannot produce
+    /// a step that half-works.
+    /// </summary>
+    public static HotkeyDefinition ParseText(string text)
+    {
+        HotkeyDefinition definition = new HotkeyDefinition();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return definition;
+        }
+        string key = string.Empty;
+        foreach (string part in text.Split('+'))
+        {
+            string token = part.Trim();
+            if (token.Length == 0)
+            {
+                continue;
+            }
+            switch (token.ToLowerInvariant())
+            {
+                case "ctrl":
+                case "control":
+                    definition.Modifiers |= HotkeyModifiers.Control;
+                    break;
+                case "alt":
+                    definition.Modifiers |= HotkeyModifiers.Alt;
+                    break;
+                case "shift":
+                    definition.Modifiers |= HotkeyModifiers.Shift;
+                    break;
+                case "win":
+                case "windows":
+                    definition.Modifiers |= HotkeyModifiers.Windows;
+                    break;
+                default:
+                    key = token;
+                    break;
+            }
+        }
+        if (Enum.TryParse(key, true, out Key parsed) && parsed != System.Windows.Input.Key.None)
+        {
+            definition.Key = parsed.ToString();
+        }
+        return definition;
+    }
+
     /// <summary>Text for a text box or a tooltip, for example "Ctrl+Alt+F9" or "Insert".</summary>
     public string Describe()
     {

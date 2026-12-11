@@ -124,7 +124,7 @@ public partial class StepEditorWindow : Window
         ClickCountTextBox.Text = action.ClickCount.ToString(CultureInfo.InvariantCulture);
         MouseButtonComboBox.ItemsSource = new[] { "Left", "Right", "Middle" };
         MouseButtonComboBox.SelectedIndex = (int)action.Button;
-        KeyPressBox.Hotkey = new HotkeyDefinition { Modifiers = HotkeyModifiers.None, Key = action.Keys };
+        KeyPressBox.Hotkey = HotkeyDefinition.ParseText(action.Keys);
         KeyRepeatTextBox.Text = action.KeyRepeat.ToString(CultureInfo.InvariantCulture);
         TypeTextBox.Text = action.Text;
         ActionDelayTextBox.Text = Text(action.DelaySeconds);
@@ -414,7 +414,7 @@ public partial class StepEditorWindow : Window
             Y = (int)Number(ClickYTextBox, "Click Y", -100000, 100000),
             Button = (MouseButton)Math.Max(0, MouseButtonComboBox.SelectedIndex),
             ClickCount = (int)Number(ClickCountTextBox, "Click count", 1, 10),
-            Keys = KeyPressBox.Hotkey.IsEmpty ? string.Empty : KeyPressBox.Hotkey.Key,
+            Keys = KeyPressBox.Hotkey.IsEmpty ? string.Empty : KeyPressBox.Hotkey.Describe(),
             KeyRepeat = (int)Number(KeyRepeatTextBox, "Repeat", 1, 1000),
             Text = TypeTextBox.Text,
             DelaySeconds = Number(ActionDelayTextBox, "Pause", 0, 86400),

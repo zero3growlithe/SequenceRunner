@@ -120,6 +120,12 @@ public partial class App : Application
 
     public void ShowBalloon(string title, string message)
     {
+        // NotifyIcon belongs to the UI thread; actions report from a worker.
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowBalloon(title, message)));
+            return;
+        }
         tray?.ShowBalloonTip(5000, title, message, System.Windows.Forms.ToolTipIcon.Info);
     }
 
