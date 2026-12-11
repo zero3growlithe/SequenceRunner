@@ -417,6 +417,18 @@ public partial class StepEditorWindow : Window
         }
     }
 
+    private void BrowseOpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Microsoft.Win32.OpenFolderDialog dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Which folder should the step open?",
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            OpenPathTextBox.Text = dialog.FolderName;
+        }
+    }
+
     private void BrowseFolder_Click(object sender, RoutedEventArgs e)
     {
         Microsoft.Win32.OpenFolderDialog dialog = new Microsoft.Win32.OpenFolderDialog

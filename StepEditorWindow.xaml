@@ -332,9 +332,11 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="OpenPathTextBox" Grid.Column="0" />
                         <Button Grid.Column="1" Content="Browse…" Click="BrowseOpen_Click" Margin="8,0,0,0" />
+                        <Button Grid.Column="2" Content="Folder…" Click="BrowseOpenFolder_Click" Margin="8,0,0,0" />
                     </Grid>
                     <TextBlock Text="Arguments (optional)" FontWeight="SemiBold" Margin="0,16,0,0" />
                     <TextBox x:Name="OpenArgumentsTextBox" Margin="0,8,0,0" />

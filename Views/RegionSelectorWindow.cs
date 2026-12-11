@@ -99,11 +99,12 @@ public sealed class RegionSelectorWindow : Window
         if (region.Width < 2 || region.Height < 2)
         {
             Result = null;
-            Close();
+            DialogResult = false;
             return;
         }
         Result = region;
-        Close();
+        // ShowDialog only reports true when DialogResult is set; Close alone would look like a cancel.
+        DialogResult = true;
     }
 
     private void UpdateSelection(Point current)
@@ -139,7 +140,7 @@ public sealed class RegionSelectorWindow : Window
         {
             e.Handled = true;
             Result = null;
-            Close();
+            DialogResult = false;
         }
     }
 }

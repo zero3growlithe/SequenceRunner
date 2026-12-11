@@ -797,8 +797,9 @@ public partial class MainWindow : Window
         CancellationTokenSource cancellation = new CancellationTokenSource();
         runs[sequence.Id] = cancellation;
         sequence.IsRunning = true;
-        RefreshSequencesInPlace();
         ReportStatus("Started " + sequence.Name + ".");
+        // The rebuild is deferred: this runs from a click on a button that lives inside the very list it renews.
+        Dispatcher.BeginInvoke(new Action(RefreshSequencesInPlace));
         RunAsync(sequence, cancellation);
     }
 
