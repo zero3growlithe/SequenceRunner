@@ -1,0 +1,494 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using SequenceRunner.Models;
+using SequenceRunner.Native;
+using SequenceRunner.Services;
+
+namespace SequenceRunner;
+
+/// <summary>One entry of the kind drop-down: a readable name plus the enum value behind it.</summary>
+public sealed class KindOption
+{
+    private KindOption(string name, TriggerKind trigger, ActionKind action, bool isTrigger)
+    {
+        Name = name;
+        Trigger = trigger;
+        Action = action;
+        IsTrigger = isTrigger;
+    }
+
+    public string Name { get; }
+
+    public TriggerKind Trigger { get; }
+
+    public ActionKind Action { get; }
+
+    public bool IsTrigger { get; }
+
+    public static KindOption ForTrigger(TriggerKind kind, string name) => new KindOption(name, kind, ActionKind.MouseClick, true);
+
+    public static KindOption ForAction(ActionKind kind, string name) => new KindOption(name, TriggerKind.TimeDelay, kind, false);
+
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// Edits one step. The window keeps the whole state of the step in its fields, so switching the kind back and
+/// forth does not lose what was typed for another kind.
+/// </summary>
+public partial class StepEditorWindow : Window
+{
+    private readonly Func<Win32Input.Point, bool> captureHandler;
+
+    private bool pickingRegion;
+
+    private Win32Input.Point? firstCorner;
+
+    private TriggerKind rememberedTrigger = TriggerKind.TimeDelay;
+
+    private ActionKind rememberedAction = ActionKind.MouseClick;
+
+    private bool suppressKindEvents;
+
+    public StepEditorWindow(SequenceStep step)
+    {
+        InitializeComponent();
+
+        captureHandler = OnCaptured;
+        Title = step.Kind == StepKind.Trigger ? "Wait step" : "Action step";
+
+        suppressKindEvents = true;
+        GroupComboBox.ItemsSource = new[] { "Wait for a trigger", "Do an action" };
+        GroupComboBox.SelectedIndex = step.Kind == StepKind.Trigger ? 0 : 1;
+        if (step.Trigger is not null)
+        {
+            rememberedTrigger = step.Trigger.Kind;
+        }
+        if (step.Action is not null)
+        {
+            rememberedAction = step.Action.Kind;
+        }
+        suppressKindEvents = false;
+
+        LoadStep(step);
+        RebuildKinds();
+        UpdateHints();
+        UpdatePanels();
+
+        CaptureBus.Handler = captureHandler;
+        Closed += (_, _) =>
+        {
+            if (CaptureBus.Handler == captureHandler)
+            {
+                CaptureBus.Handler = null;
+            }
+        };
+    }
+
+    /// <summary>The edited step, set when the dialog is confirmed.</summary>
+    public SequenceStep? Result { get; private set; }
+
+    // ── Loading ─────────────────────────────────────────────────────────────
+
+    private void LoadStep(SequenceStep step)
+    {
+        TriggerDefinition trigger = step.Trigger ?? new TriggerDefinition();
+        ActionDefinition action = step.Action ?? new ActionDefinition();
+
+        TriggerDelayTextBox.Text = Text(trigger.DelaySeconds);
+        ProcessNameTextBox.Text = trigger.ProcessName;
+        WindowTitleTextBox.Text = trigger.WindowTitleContains;
+        ThresholdTextBox.Text = Text(trigger.Threshold);
+        SustainedTextBox.Text = Text(trigger.SustainedSeconds);
+        MetricPollTextBox.Text = trigger.PollMilliseconds.ToString(CultureInfo.InvariantCulture);
+        RegionXTextBox.Text = trigger.Region.X.ToString(CultureInfo.InvariantCulture);
+        RegionYTextBox.Text = trigger.Region.Y.ToString(CultureInfo.InvariantCulture);
+        RegionWidthTextBox.Text = trigger.Region.Width.ToString(CultureInfo.InvariantCulture);
+        RegionHeightTextBox.Text = trigger.Region.Height.ToString(CultureInfo.InvariantCulture);
+        ChangePercentTextBox.Text = Text(trigger.ChangePercent);
+        RegionPollTextBox.Text = trigger.PollMilliseconds.ToString(CultureInfo.InvariantCulture);
+
+        MetricComboBox.ItemsSource = new[]
+        {
+            "CPU usage (%)", "Memory usage (%)", "Disk usage (%)", "Network transfer (MB/s)", "GPU usage (%)",
+        };
+        MetricComboBox.SelectedIndex = (int)trigger.Metric;
+        DirectionComboBox.ItemsSource = new[] { "falls below the threshold", "rises above the threshold" };
+        DirectionComboBox.SelectedIndex = trigger.Direction == ThresholdDirection.Below ? 0 : 1;
+
+        ClickXTextBox.Text = action.X.ToString(CultureInfo.InvariantCulture);
+        ClickYTextBox.Text = action.Y.ToString(CultureInfo.InvariantCulture);
+        ClickCountTextBox.Text = action.ClickCount.ToString(CultureInfo.InvariantCulture);
+        MouseButtonComboBox.ItemsSource = new[] { "Left", "Right", "Middle" };
+        MouseButtonComboBox.SelectedIndex = (int)action.Button;
+        KeyPressBox.Hotkey = new HotkeyDefinition { Modifiers = HotkeyModifiers.None, Key = action.Keys };
+        KeyRepeatTextBox.Text = action.KeyRepeat.ToString(CultureInfo.InvariantCulture);
+        TypeTextBox.Text = action.Text;
+        ActionDelayTextBox.Text = Text(action.DelaySeconds);
+        TelegramMessageTextBox.Text = action.Message;
+        UseSettingsChatCheckBox.IsChecked = action.UseSettingsChat;
+        TelegramChatOverrideTextBox.Text = action.TelegramChatId;
+        NotifyTitleTextBox.Text = action.Title;
+        NotifyMessageTextBox.Text = action.Message;
+    }
+
+    // ── Kind switching ──────────────────────────────────────────────────────
+
+    private bool GroupIsTrigger => GroupComboBox.SelectedIndex == 0;
+
+    private void GroupComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (suppressKindEvents || KindComboBox is null)
+        {
+            return;
+        }
+        RebuildKinds();
+        UpdatePanels();
+    }
+
+    private void KindComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (suppressKindEvents)
+        {
+            return;
+        }
+        if (KindComboBox.SelectedItem is KindOption option)
+        {
+            if (option.IsTrigger)
+            {
+                rememberedTrigger = option.Trigger;
+            }
+            else
+            {
+                rememberedAction = option.Action;
+            }
+        }
+        Title = GroupIsTrigger ? "Wait step" : "Action step";
+        UpdatePanels();
+    }
+
+    private void RebuildKinds()
+    {
+        suppressKindEvents = true;
+        List<KindOption> options = new List<KindOption>();
+        int selected = 0;
+        if (GroupIsTrigger)
+        {
+            options.Add(KindOption.ForTrigger(TriggerKind.TimeDelay, "Wait a number of seconds"));
+            options.Add(KindOption.ForTrigger(TriggerKind.ProcessClosed, "Wait until a program closes"));
+            options.Add(KindOption.ForTrigger(TriggerKind.MetricThreshold, "Wait until a usage value crosses a threshold"));
+            options.Add(KindOption.ForTrigger(TriggerKind.ScreenRegionChange, "Wait until a screen region changes"));
+            selected = (int)rememberedTrigger;
+        }
+        else
+        {
+            options.Add(KindOption.ForAction(ActionKind.MouseClick, "Click at a screen position"));
+            options.Add(KindOption.ForAction(ActionKind.KeyPress, "Press a key combination"));
+            options.Add(KindOption.ForAction(ActionKind.TypeText, "Type a text"));
+            options.Add(KindOption.ForAction(ActionKind.Delay, "Pause"));
+            options.Add(KindOption.ForAction(ActionKind.Telegram, "Send a Telegram message"));
+            options.Add(KindOption.ForAction(ActionKind.Notification, "Show a notification"));
+            selected = (int)rememberedAction;
+        }
+        KindComboBox.ItemsSource = options;
+        KindComboBox.SelectedIndex = selected >= 0 && selected < options.Count ? selected : 0;
+        suppressKindEvents = false;
+        Title = GroupIsTrigger ? "Wait step" : "Action step";
+    }
+
+    private TriggerKind CurrentTrigger =>
+        KindComboBox.SelectedItem is KindOption option && option.IsTrigger ? option.Trigger : rememberedTrigger;
+
+    private ActionKind CurrentAction =>
+        KindComboBox.SelectedItem is KindOption option && !option.IsTrigger ? option.Action : rememberedAction;
+
+    private void UpdatePanels()
+    {
+        bool trigger = GroupIsTrigger;
+        TriggerKind triggerKind = CurrentTrigger;
+        ActionKind actionKind = CurrentAction;
+
+        SetVisible(TriggerDelayPanel, trigger && triggerKind == TriggerKind.TimeDelay);
+        SetVisible(TriggerProcessPanel, trigger && triggerKind == TriggerKind.ProcessClosed);
+        SetVisible(TriggerMetricPanel, trigger && triggerKind == TriggerKind.MetricThreshold);
+        SetVisible(TriggerRegionPanel, trigger && triggerKind == TriggerKind.ScreenRegionChange);
+        SetVisible(ActionClickPanel, !trigger && actionKind == ActionKind.MouseClick);
+        SetVisible(ActionKeyPanel, !trigger && actionKind == ActionKind.KeyPress);
+        SetVisible(ActionTextPanel, !trigger && actionKind == ActionKind.TypeText);
+        SetVisible(ActionDelayPanel, !trigger && actionKind == ActionKind.Delay);
+        SetVisible(ActionTelegramPanel, !trigger && actionKind == ActionKind.Telegram);
+        SetVisible(ActionNotifyPanel, !trigger && actionKind == ActionKind.Notification);
+
+        TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
+        ThresholdLabel.Text = "Threshold ("
+            + TriggerDefinition.Unit((MonitorMetric)Math.Max(0, MetricComboBox.SelectedIndex)).Trim() + ")";
+        MessageTextBlock.Text = string.Empty;
+        if (trigger && triggerKind == TriggerKind.ScreenRegionChange && !pickingRegion)
+        {
+            pickingRegion = false;
+            firstCorner = null;
+        }
+    }
+
+    private static void SetVisible(UIElement element, bool visible)
+    {
+        element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateHints()
+    {
+        string shortcut = App.Settings.CapturePositionHotkey.Describe();
+        TriggerDelayHint.Text = "The sequence waits this long before the next step. Fractions are allowed.";
+        ProcessHint.Text = "Without .exe: for example notepad, chrome or game. A path is reduced to the file name.";
+        WindowTitleHint.Text = "Leave empty to watch the process alone, or type part of a title to watch one window of it.";
+        MetricHint.Text = "Sampled from Windows performance counters.";
+        RegionHint.Text = pickingRegion
+            ? "Now move the cursor to the opposite corner and press " + shortcut + "."
+            : "Press " + shortcut + " anywhere for the first corner, then again for the opposite corner.";
+        ClickHint.Text = "Press " + shortcut + " anywhere with the cursor where the click belongs; the window comes back by itself.";
+        KeyHint.Text = "Click the box, then press the combination. Backspace clears it.";
+        TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings.";
+        PickClickButton.Content = "Pick with " + shortcut;
+        PickRegionButton.Content = pickingRegion ? "Waiting for the second corner…" : "Pick with " + shortcut;
+    }
+
+    // ── Cursor capture ──────────────────────────────────────────────────────
+
+    private bool OnCaptured(Win32Input.Point point)
+    {
+        if (!IsVisible)
+        {
+            return false;
+        }
+        // Any capture while this dialog is open belongs to the dialog: falling through would append a click
+        // to the sequence that sits behind a modal window.
+        if (GroupIsTrigger && CurrentTrigger == TriggerKind.ScreenRegionChange)
+        {
+            if (!pickingRegion || firstCorner is null)
+            {
+                firstCorner = point;
+                pickingRegion = true;
+                RegionXTextBox.Text = point.X.ToString(CultureInfo.InvariantCulture);
+                RegionYTextBox.Text = point.Y.ToString(CultureInfo.InvariantCulture);
+                RegionWidthTextBox.Text = "0";
+                RegionHeightTextBox.Text = "0";
+            }
+            else
+            {
+                Win32Input.Point corner = firstCorner.Value;
+                RegionXTextBox.Text = Math.Min(corner.X, point.X).ToString(CultureInfo.InvariantCulture);
+                RegionYTextBox.Text = Math.Min(corner.Y, point.Y).ToString(CultureInfo.InvariantCulture);
+                RegionWidthTextBox.Text = Math.Abs(point.X - corner.X).ToString(CultureInfo.InvariantCulture);
+                RegionHeightTextBox.Text = Math.Abs(point.Y - corner.Y).ToString(CultureInfo.InvariantCulture);
+                firstCorner = null;
+                pickingRegion = false;
+            }
+            UpdateHints();
+            BringToFront();
+            return true;
+        }
+
+        if (!GroupIsTrigger && CurrentAction == ActionKind.MouseClick)
+        {
+            ClickXTextBox.Text = point.X.ToString(CultureInfo.InvariantCulture);
+            ClickYTextBox.Text = point.Y.ToString(CultureInfo.InvariantCulture);
+            MessageTextBlock.Text = "Position taken: " + point.X + ", " + point.Y;
+            BringToFront();
+            return true;
+        }
+
+        MessageTextBlock.Text = "This step does not use the cursor position.";
+        BringToFront();
+        return true;
+    }
+
+    private void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+        Activate();
+        Focus();
+    }
+
+    private void PickClick_Click(object sender, RoutedEventArgs e)
+    {
+        MessageTextBlock.Text = "Move the cursor where the click belongs and press "
+            + App.Settings.CapturePositionHotkey.Describe() + ".";
+    }
+
+    private void PickRegion_Click(object sender, RoutedEventArgs e)
+    {
+        pickingRegion = true;
+        firstCorner = null;
+        UpdateHints();
+        MessageTextBlock.Text = "Move the cursor to the first corner and press "
+            + App.Settings.CapturePositionHotkey.Describe() + ".";
+    }
+
+    private void WholeScreen_Click(object sender, RoutedEventArgs e)
+    {
+        RegionXTextBox.Text = System.Windows.Forms.SystemInformation.VirtualScreen.X.ToString(CultureInfo.InvariantCulture);
+        RegionYTextBox.Text = System.Windows.Forms.SystemInformation.VirtualScreen.Y.ToString(CultureInfo.InvariantCulture);
+        RegionWidthTextBox.Text = System.Windows.Forms.SystemInformation.VirtualScreen.Width.ToString(CultureInfo.InvariantCulture);
+        RegionHeightTextBox.Text = System.Windows.Forms.SystemInformation.VirtualScreen.Height.ToString(CultureInfo.InvariantCulture);
+        pickingRegion = false;
+        firstCorner = null;
+        UpdateHints();
+    }
+
+    private void UseSettingsChat_Click(object sender, RoutedEventArgs e)
+    {
+        TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
+    }
+
+    // ── Saving ──────────────────────────────────────────────────────────────
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        MessageTextBlock.Text = string.Empty;
+        try
+        {
+            SequenceStep step = BuildStep();
+            string problem = DescribeProblem(step);
+            if (problem.Length > 0)
+            {
+                MessageTextBlock.Text = problem;
+                return;
+            }
+            Result = step;
+            DialogResult = true;
+        }
+        catch (FormatException exception)
+        {
+            MessageTextBlock.Text = exception.Message;
+        }
+    }
+
+    private SequenceStep BuildStep()
+    {
+        if (GroupIsTrigger)
+        {
+            TriggerDefinition trigger = new TriggerDefinition
+            {
+                Kind = CurrentTrigger,
+                DelaySeconds = Number(TriggerDelayTextBox, "Seconds to wait", 0, 86400 * 30),
+                ProcessName = ProcessNameTextBox.Text.Trim(),
+                WindowTitleContains = WindowTitleTextBox.Text.Trim(),
+                Metric = (MonitorMetric)Math.Max(0, MetricComboBox.SelectedIndex),
+                Direction = DirectionComboBox.SelectedIndex == 1 ? ThresholdDirection.Above : ThresholdDirection.Below,
+                Threshold = Number(ThresholdTextBox, "Threshold", 0, 100000),
+                SustainedSeconds = Number(SustainedTextBox, "Seconds to hold", 0, 86400),
+                PollMilliseconds = (int)Number(MetricPollTextBox, "Sample interval", 50, 60000),
+                ChangePercent = Number(ChangePercentTextBox, "Changed pixels", 0.01, 100),
+                PixelTolerance = 16,
+                Region = new ScreenRegion
+                {
+                    X = (int)Number(RegionXTextBox, "Region X", -100000, 100000),
+                    Y = (int)Number(RegionYTextBox, "Region Y", -100000, 100000),
+                    Width = (int)Number(RegionWidthTextBox, "Region width", 0, 100000),
+                    Height = (int)Number(RegionHeightTextBox, "Region height", 0, 100000),
+                },
+            };
+            // The trigger carries one sample interval; the region panel shows the same value under its own name.
+            if (trigger.Kind == TriggerKind.ScreenRegionChange)
+            {
+                trigger.PollMilliseconds = (int)Number(RegionPollTextBox, "Sample interval", 100, 60000);
+            }
+            return new SequenceStep { Kind = StepKind.Trigger, Trigger = trigger };
+        }
+
+        ActionDefinition action = new ActionDefinition
+        {
+            Kind = CurrentAction,
+            X = (int)Number(ClickXTextBox, "Click X", -100000, 100000),
+            Y = (int)Number(ClickYTextBox, "Click Y", -100000, 100000),
+            Button = (MouseButton)Math.Max(0, MouseButtonComboBox.SelectedIndex),
+            ClickCount = (int)Number(ClickCountTextBox, "Click count", 1, 10),
+            Keys = KeyPressBox.Hotkey.IsEmpty ? string.Empty : KeyPressBox.Hotkey.Key,
+            KeyRepeat = (int)Number(KeyRepeatTextBox, "Repeat", 1, 1000),
+            Text = TypeTextBox.Text,
+            DelaySeconds = Number(ActionDelayTextBox, "Pause", 0, 86400),
+            Message = CurrentAction == ActionKind.Telegram ? TelegramMessageTextBox.Text : NotifyMessageTextBox.Text,
+            Title = NotifyTitleTextBox.Text.Trim(),
+            UseSettingsChat = UseSettingsChatCheckBox.IsChecked == true,
+            TelegramChatId = TelegramChatOverrideTextBox.Text.Trim(),
+        };
+        return new SequenceStep { Kind = StepKind.Action, Action = action };
+    }
+
+    /// <summary>Checks the parts the numeric parsers cannot judge.</summary>
+    private string DescribeProblem(SequenceStep step)
+    {
+        if (step.Kind == StepKind.Trigger)
+        {
+            TriggerDefinition trigger = step.Trigger!;
+            if (trigger.Kind == TriggerKind.ProcessClosed && trigger.ProcessName.Length == 0)
+            {
+                return "Type the process to watch, for example notepad.";
+            }
+            if (trigger.Kind == TriggerKind.ScreenRegionChange && (trigger.Region.Width < 2 || trigger.Region.Height < 2))
+            {
+                return "The region needs a width and a height of at least two pixels.";
+            }
+            return string.Empty;
+        }
+
+        ActionDefinition action = step.Action!;
+        if (action.Kind == ActionKind.KeyPress && action.Keys.Length == 0)
+        {
+            return "Click the key box and press the combination to send.";
+        }
+        if (action.Kind == ActionKind.Telegram)
+        {
+            if (App.Settings.TelegramBotToken.Trim().Length == 0)
+            {
+                return "Add a Telegram bot token in the Settings window first.";
+            }
+            string chat = action.UseSettingsChat ? App.Settings.TelegramChatId : action.TelegramChatId;
+            if (chat.Trim().Length == 0)
+            {
+                return "Type the chat id, or take the one from the settings.";
+            }
+        }
+        if (action.Kind == ActionKind.TypeText && action.Text.Length == 0)
+        {
+            return "Type the text this step should write.";
+        }
+        return string.Empty;
+    }
+
+    private static double Number(TextBox box, string label, double minimum, double maximum)
+    {
+        string text = (box.Text ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return minimum;
+        }
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+        {
+            throw new FormatException(label + " has to be a number.");
+        }
+        if (value < minimum || value > maximum)
+        {
+            throw new FormatException(label + " has to be between "
+                + minimum.ToString("0.##", CultureInfo.InvariantCulture) + " and "
+                + maximum.ToString("0.##", CultureInfo.InvariantCulture) + ".");
+        }
+        return value;
+    }
+
+    private static string Text(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+}

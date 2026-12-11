@@ -1,0 +1,21 @@
+## Build results
+[Bb]in/
+[Oo]bj/
+publish/
+*.zip
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## Visual Studio
+.vs/
+*.vspscc
+*.vssscc
+
+## Rider
+.idea/
+
+## Packages
+*.nupkg
+packages/

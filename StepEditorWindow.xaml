@@ -1,0 +1,321 @@
+<Window x:Class="SequenceRunner.StepEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SequenceRunner.Controls"
+        Title="Step"
+        Width="620"
+        Height="600"
+        MinWidth="560"
+        MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontSize="13"
+        UseLayoutRounding="True">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ── Kind ─────────────────────────────────────────────────────────── -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Step kind" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <ComboBox x:Name="GroupComboBox"
+                      Grid.Column="1"
+                      SelectionChanged="GroupComboBox_SelectionChanged"
+                      ToolTip="A wait step holds the sequence until its condition is met; an action step does something" />
+            <ComboBox x:Name="KindComboBox"
+                      Grid.Column="2"
+                      Margin="10,0,0,0"
+                      SelectionChanged="KindComboBox_SelectionChanged" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid x:Name="BodyGrid" Margin="0,0,6,0">
+                <!-- Trigger: delay -->
+                <StackPanel x:Name="TriggerDelayPanel" Visibility="Collapsed">
+                    <TextBlock Text="Seconds to wait" FontWeight="SemiBold" />
+                    <TextBox x:Name="TriggerDelayTextBox" Width="120" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                    <TextBlock x:Name="TriggerDelayHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,10,0,0" />
+                </StackPanel>
+
+                <!-- Trigger: process closed -->
+                <StackPanel x:Name="TriggerProcessPanel" Visibility="Collapsed">
+                    <TextBlock Text="Process to watch" FontWeight="SemiBold" />
+                    <TextBox x:Name="ProcessNameTextBox" HorizontalAlignment="Left" Width="280" Margin="0,8,0,0" />
+                    <TextBlock x:Name="ProcessHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                    <TextBlock Text="Window title must contain (optional)" FontWeight="SemiBold" Margin="0,16,0,0" />
+                    <TextBox x:Name="WindowTitleTextBox" HorizontalAlignment="Left" Width="280" Margin="0,8,0,0" />
+                    <TextBlock x:Name="WindowTitleHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+
+                <!-- Trigger: metric threshold -->
+                <StackPanel x:Name="TriggerMetricPanel" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Measure" FontWeight="SemiBold" />
+                            <ComboBox x:Name="MetricComboBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Condition" FontWeight="SemiBold" />
+                            <ComboBox x:Name="DirectionComboBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock x:Name="ThresholdLabel" Text="Threshold" FontWeight="SemiBold" />
+                            <TextBox x:Name="ThresholdTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Has to hold for (seconds)" FontWeight="SemiBold" />
+                            <TextBox x:Name="SustainedTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Sample every (ms)" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBox x:Name="MetricPollTextBox" Grid.Column="1" />
+                        <TextBlock x:Name="MetricHint"
+                                   Grid.Column="2"
+                                   Style="{StaticResource HintTextStyle}"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- Trigger: screen region change -->
+                <StackPanel x:Name="TriggerRegionPanel" Visibility="Collapsed">
+                    <TextBlock Text="Region (virtual screen coordinates)" FontWeight="SemiBold" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="74" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="X" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox x:Name="RegionXTextBox" Grid.Column="1" />
+                        <TextBlock Grid.Column="2" Text="Y" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <TextBox x:Name="RegionYTextBox" Grid.Column="3" />
+                        <TextBlock Grid.Column="4" Text="Width" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <TextBox x:Name="RegionWidthTextBox" Grid.Column="5" />
+                        <TextBlock Grid.Column="6" Text="Height" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <TextBox x:Name="RegionHeightTextBox" Grid.Column="7" />
+                    </Grid>
+
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="PickRegionButton"
+                                Content="Pick with shortcut"
+                                Click="PickRegion_Click"
+                                Margin="0,0,8,0"
+                                ToolTip="Move the cursor to the first corner and press the shortcut, then to the opposite corner and press it again" />
+                        <Button Content="Use whole screen" Click="WholeScreen_Click" />
+                    </WrapPanel>
+                    <TextBlock x:Name="RegionHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,10,0,0" />
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Changed pixels (%)" FontWeight="SemiBold" />
+                            <TextBox x:Name="ChangePercentTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Sample every (ms)" FontWeight="SemiBold" />
+                            <TextBox x:Name="RegionPollTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Action: mouse click -->
+                <StackPanel x:Name="ActionClickPanel" Visibility="Collapsed">
+                    <TextBlock Text="Position" FontWeight="SemiBold" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="X" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox x:Name="ClickXTextBox" Grid.Column="1" />
+                        <TextBlock Grid.Column="2" Text="Y" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <TextBox x:Name="ClickYTextBox" Grid.Column="3" />
+                        <Button Grid.Column="4"
+                                x:Name="PickClickButton"
+                                Content="Pick with shortcut"
+                                Click="PickClick_Click"
+                                HorizontalAlignment="Left"
+                                Margin="12,0,0,0"
+                                ToolTip="Move the cursor anywhere and press the shortcut; the position lands here" />
+                    </Grid>
+                    <TextBlock x:Name="ClickHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Button" FontWeight="SemiBold" />
+                            <ComboBox x:Name="MouseButtonComboBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Clicks (2 = double click)" FontWeight="SemiBold" />
+                            <TextBox x:Name="ClickCountTextBox" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Action: key press -->
+                <StackPanel x:Name="ActionKeyPanel" Visibility="Collapsed">
+                    <TextBlock Text="Key combination" FontWeight="SemiBold" />
+                    <controls:HotkeyTextBox x:Name="KeyPressBox" Margin="0,8,0,0" />
+                    <TextBlock x:Name="KeyHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Repeat" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBox x:Name="KeyRepeatTextBox" Grid.Column="1" />
+                        <TextBlock Grid.Column="2"
+                                   Text="The keys go to whatever window has the focus when the action runs."
+                                   Style="{StaticResource HintTextStyle}"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- Action: type text -->
+                <StackPanel x:Name="ActionTextPanel" Visibility="Collapsed">
+                    <TextBlock Text="Text to type" FontWeight="SemiBold" />
+                    <TextBox x:Name="TypeTextBox"
+                             Margin="0,8,0,0"
+                             Height="140"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                    <TextBlock Text="Newlines are pressed as Enter, tabs as Tab. Accented characters work; emoji do not."
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+
+                <!-- Action: delay -->
+                <StackPanel x:Name="ActionDelayPanel" Visibility="Collapsed">
+                    <TextBlock Text="Pause for (seconds)" FontWeight="SemiBold" />
+                    <TextBox x:Name="ActionDelayTextBox" Width="120" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                    <TextBlock Text="A pause inside the action list, without leaving the sequence."
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,10,0,0" />
+                </StackPanel>
+
+                <!-- Action: Telegram -->
+                <StackPanel x:Name="ActionTelegramPanel" Visibility="Collapsed">
+                    <TextBlock Text="Message" FontWeight="SemiBold" />
+                    <TextBox x:Name="TelegramMessageTextBox"
+                             Margin="0,8,0,0"
+                             Height="120"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                    <CheckBox x:Name="UseSettingsChatCheckBox"
+                              Content="Use the chat id from the settings"
+                              Margin="0,12,0,0"
+                              Click="UseSettingsChat_Click" />
+                    <TextBox x:Name="TelegramChatOverrideTextBox" Margin="0,8,0,0" />
+                    <TextBlock x:Name="TelegramHint"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+
+                <!-- Action: balloon notification -->
+                <StackPanel x:Name="ActionNotifyPanel" Visibility="Collapsed">
+                    <TextBlock Text="Title" FontWeight="SemiBold" />
+                    <TextBox x:Name="NotifyTitleTextBox" Margin="0,8,0,0" />
+                    <TextBlock Text="Message" FontWeight="SemiBold" Margin="0,16,0,0" />
+                    <TextBox x:Name="NotifyMessageTextBox"
+                             Margin="0,8,0,0"
+                             Height="100"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                    <TextBlock Text="Shown in the notification area of this PC."
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- ── Footer ───────────────────────────────────────────────────────── -->
+        <DockPanel Grid.Row="2" Margin="0,14,0,0" LastChildFill="False">
+            <TextBlock x:Name="MessageTextBlock"
+                       DockPanel.Dock="Left"
+                       Foreground="#FF8A80"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       MaxWidth="380" />
+            <Button DockPanel.Dock="Right"
+                    Content="Cancel"
+                    Click="Cancel_Click"
+                    IsCancel="True"
+                    MinWidth="90"
+                    Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right"
+                    Content="Save"
+                    Click="Save_Click"
+                    IsDefault="True"
+                    MinWidth="90"
+                    Background="{StaticResource OnBrush}"
+                    BorderBrush="{StaticResource OnBorderBrush}"
+                    FontWeight="SemiBold" />
+        </DockPanel>
+    </Grid>
+</Window>

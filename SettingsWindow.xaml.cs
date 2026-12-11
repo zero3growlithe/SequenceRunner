@@ -1,0 +1,183 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using SequenceRunner.Models;
+using SequenceRunner.Services;
+
+namespace SequenceRunner;
+
+/// <summary>
+/// Everything the app can be told to do differently, in one window. It edits a copy of the settings and hands
+/// the copy back on Save, so Cancel really cancels.
+/// </summary>
+public partial class SettingsWindow : Window
+{
+    private readonly AppSettings draft;
+
+    private readonly bool startupWasEnabled;
+
+    public SettingsWindow(AppSettings current)
+    {
+        InitializeComponent();
+
+        draft = current.Clone();
+        startupWasEnabled = current.StartWithWindows;
+
+        CloseToTrayCheckBox.IsChecked = draft.CloseToTray;
+        AlwaysOnTopCheckBox.IsChecked = draft.AlwaysOnTop;
+        StartWithWindowsCheckBox.IsChecked = draft.StartWithWindows;
+        StartHiddenCheckBox.IsChecked = draft.StartHidden;
+        CaptureHotkeyBox.Hotkey = draft.CapturePositionHotkey.Clone();
+        ToggleRunHotkeyBox.Hotkey = draft.ToggleRunHotkey.Clone();
+        BotTokenTextBox.Text = draft.TelegramBotToken;
+        ChatIdTextBox.Text = draft.TelegramChatId;
+        ConfigPathTextBox.Text = draft.ConfigFilePath;
+
+        DefaultPathTextBlock.Text = "Default: " + StorageService.DefaultSequencesPath;
+        FooterHintTextBlock.Text = AppInfo.ProductName + " " + AppInfo.DisplayVersion
+            + " — settings are stored in " + StorageService.SettingsPath;
+        StartHiddenCheckBox.IsEnabled = StartWithWindowsCheckBox.IsChecked == true;
+    }
+
+    /// <summary>The edited settings, set when the dialog is confirmed.</summary>
+    public AppSettings? Result { get; private set; }
+
+    /// <summary>True when the login entry has to be written or removed.</summary>
+    public bool StartupChanged { get; private set; }
+
+    private void StartWithWindows_Click(object sender, RoutedEventArgs e)
+    {
+        StartHiddenCheckBox.IsEnabled = StartWithWindowsCheckBox.IsChecked == true;
+    }
+
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        Microsoft.Win32.SaveFileDialog dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Where should the sequences live?",
+            Filter = "Sequences (*.json)|*.json|All files (*.*)|*.*",
+            DefaultExt = ".json",
+            AddExtension = true,
+            OverwritePrompt = false,
+            FileName = "sequences.json",
+        };
+        string current = (ConfigPathTextBox.Text ?? string.Empty).Trim();
+        if (current.Length > 0)
+        {
+            try
+            {
+                string? folder = Path.GetDirectoryName(Environment.ExpandEnvironmentVariables(current));
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                {
+                    dialog.InitialDirectory = folder;
+                }
+            }
+            catch (Exception)
+            {
+                // an unparsable path just means the dialog opens on the last used folder
+            }
+        }
+        if (dialog.ShowDialog(this) == true)
+        {
+            ConfigPathTextBox.Text = dialog.FileName;
+            MessageTextBlock.Text = string.Empty;
+        }
+    }
+
+    private void DefaultPath_Click(object sender, RoutedEventArgs e)
+    {
+        ConfigPathTextBox.Text = string.Empty;
+        MessageTextBlock.Text = string.Empty;
+    }
+
+    private async void TestTelegram_Click(object sender, RoutedEventArgs e)
+    {
+        string token = (BotTokenTextBox.Text ?? string.Empty).Trim();
+        string chat = (ChatIdTextBox.Text ?? string.Empty).Trim();
+        if (token.Length == 0 || chat.Length == 0)
+        {
+            TelegramResultTextBlock.Text = "Both the token and the chat id are needed for a test.";
+            return;
+        }
+        TestTelegramButton.IsEnabled = false;
+        TelegramResultTextBlock.Text = "Sending…";
+        try
+        {
+            await App.Executor.TestTelegramAsync(token, chat);
+            TelegramResultTextBlock.Text = "Sent — look at Telegram on your phone.";
+        }
+        catch (Exception exception)
+        {
+            TelegramResultTextBlock.Text = "The test failed: " + exception.Message;
+        }
+        finally
+        {
+            TestTelegramButton.IsEnabled = true;
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        MessageTextBlock.Text = string.Empty;
+
+        HotkeyDefinition capture = CaptureHotkeyBox.Hotkey;
+        HotkeyDefinition toggle = ToggleRunHotkeyBox.Hotkey;
+        if (capture.IsEmpty)
+        {
+            MessageTextBlock.Text = "Set the cursor-position shortcut: the click positions depend on it.";
+            return;
+        }
+        if (!toggle.IsEmpty
+            && toggle.Key == capture.Key
+            && toggle.Modifiers == capture.Modifiers)
+        {
+            MessageTextBlock.Text = "The two shortcuts cannot be the same combination.";
+            return;
+        }
+
+        string path = (ConfigPathTextBox.Text ?? string.Empty).Trim();
+        if (path.Length > 0)
+        {
+            try
+            {
+                string expanded = Environment.ExpandEnvironmentVariables(path);
+                string folder = Path.GetDirectoryName(expanded) ?? string.Empty;
+                if (folder.Length == 0)
+                {
+                    MessageTextBlock.Text = "The sequences file needs a folder, for example C:\\Tools\\sequences.json.";
+                    return;
+                }
+                if (!Directory.Exists(folder))
+                {
+                    MessageTextBlock.Text = "That folder does not exist: " + folder;
+                    return;
+                }
+            }
+            catch (Exception exception)
+            {
+                MessageTextBlock.Text = "That path cannot be used: " + exception.Message;
+                return;
+            }
+        }
+
+        draft.CloseToTray = CloseToTrayCheckBox.IsChecked == true;
+        draft.AlwaysOnTop = AlwaysOnTopCheckBox.IsChecked == true;
+        draft.StartWithWindows = StartWithWindowsCheckBox.IsChecked == true;
+        draft.StartHidden = StartHiddenCheckBox.IsChecked == true;
+        draft.CapturePositionHotkey = capture.Clone();
+        draft.ToggleRunHotkey = toggle.Clone();
+        draft.TelegramBotToken = (BotTokenTextBox.Text ?? string.Empty).Trim();
+        draft.TelegramChatId = (ChatIdTextBox.Text ?? string.Empty).Trim();
+        draft.ConfigFilePath = path;
+
+        StartupChanged = draft.StartWithWindows != startupWasEnabled;
+        Result = draft;
+        DialogResult = true;
+    }
+}

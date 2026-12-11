@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace SequenceRunner.Models;
+
+/// <summary>Whether a step waits for something or does something.</summary>
+public enum StepKind
+{
+    Trigger,
+
+    Action,
+}
+
+/// <summary>
+/// One entry of a sequence. Actions and triggers share the list on purpose: the sequencer walks it top to
+/// bottom, so "click, click, wait 5 s, click" is just four steps in a row, and a trigger in the middle is a
+/// checkpoint that holds the run until its condition is met.
+/// </summary>
+public sealed class SequenceStep
+{
+    public StepKind Kind { get; set; } = StepKind.Action;
+
+    public TriggerDefinition? Trigger { get; set; }
+
+    public ActionDefinition? Action { get; set; }
+
+    public string Describe()
+    {
+        if (Kind == StepKind.Trigger)
+        {
+            return Trigger?.Describe() ?? "Wait";
+        }
+        return Action?.Describe() ?? "Action";
+    }
+
+    /// <summary>True when the step is complete enough to be executed or waited for.</summary>
+    public bool IsUsable()
+    {
+        if (Kind == StepKind.Trigger)
+        {
+            if (Trigger is null)
+            {
+                return false;
+            }
+            if (Trigger.Kind == TriggerKind.ProcessClosed)
+            {
+                return !string.IsNullOrWhiteSpace(Trigger.ProcessName);
+            }
+            if (Trigger.Kind == TriggerKind.ScreenRegionChange)
+            {
+                return Trigger.Region.Width > 0 && Trigger.Region.Height > 0;
+            }
+            return true;
+        }
+        if (Action is null)
+        {
+            return false;
+        }
+        if (Action.Kind == ActionKind.KeyPress)
+        {
+            return !string.IsNullOrWhiteSpace(Action.Keys);
+        }
+        return true;
+    }
+
+    public static SequenceStep CreateTrigger(TriggerKind kind)
+    {
+        return new SequenceStep { Kind = StepKind.Trigger, Trigger = new TriggerDefinition { Kind = kind } };
+    }
+
+    public static SequenceStep CreateAction(ActionKind kind)
+    {
+        return new SequenceStep { Kind = StepKind.Action, Action = new ActionDefinition { Kind = kind } };
+    }
+}
+
+/// <summary>One saved automation: a name, a loop flag and the ordered steps.</summary>
+public sealed class SequenceDefinition
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    public string Name { get; set; } = "New sequence";
+
+    /// <summary>Start over from the first step when the list ends, until the run is stopped.</summary>
+    public bool Loop { get; set; }
+
+    public List<SequenceStep> Steps { get; set; } = new List<SequenceStep>();
+
+    public string Summary
+    {
+        get
+        {
+            int triggers = 0;
+            int actions = 0;
+            foreach (SequenceStep step in Steps)
+            {
+                if (step.Kind == StepKind.Trigger)
+                {
+                    triggers++;
+                }
+                else
+                {
+                    actions++;
+                }
+            }
+            string counts = actions.ToString(CultureInfo.InvariantCulture) + " action(s), "
+                + triggers.ToString(CultureInfo.InvariantCulture) + " trigger(s)";
+            return Loop ? counts + " — loops" : counts;
+        }
+    }
+}
+
+/// <summary>What the sequences file holds.</summary>
+public sealed class SequenceCollection
+{
+    public int Version { get; set; } = 1;
+
+    public List<SequenceDefinition> Sequences { get; set; } = new List<SequenceDefinition>();
+}
+
+/// <summary>How one step row is shown in the list: number, badge, text.</summary>
+public sealed class StepRow
+{
+    public StepRow(int index, SequenceStep step)
+    {
+        Index = index;
+        Step = step;
+    }
+
+    public int Index { get; }
+
+    public SequenceStep Step { get; }
+
+    public string Number => (Index + 1).ToString(CultureInfo.InvariantCulture) + ".";
+
+    public string Badge => Step.Kind == StepKind.Trigger ? "WAIT" : "DO";
+
+    public string Title => Step.Describe();
+
+    public bool IsTrigger => Step.Kind == StepKind.Trigger;
+}

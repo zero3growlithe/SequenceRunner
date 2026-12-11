@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using SequenceRunner.Models;
+
+namespace SequenceRunner.Services;
+
+/// <summary>
+/// Blocks until one trigger's condition is met. Every wait is polled with <see cref="CancellationToken"/>
+/// delays, so stopping a sequence interrupts a waiting trigger immediately.
+/// </summary>
+public sealed class TriggerWatcher
+{
+    private const int ProcessPollMilliseconds = 500;
+
+    /// <summary>Waits for the trigger; the delegate receives human readable progress text.</summary>
+    public async Task WaitAsync(TriggerDefinition trigger, Action<string> report, CancellationToken token)
+    {
+        switch (trigger.Kind)
+        {
+            case TriggerKind.TimeDelay:
+                double seconds = Math.Max(0, trigger.DelaySeconds);
+                if (seconds > 0)
+                {
+                    await DelayReporting(seconds, "Waiting " + Format(seconds) + " s", report, token).ConfigureAwait(false);
+                }
+                return;
+            case TriggerKind.ProcessClosed:
+                await WaitForProcessCloseAsync(trigger, report, token).ConfigureAwait(false);
+                return;
+            case TriggerKind.MetricThreshold:
+                await WaitForMetricAsync(trigger, report, token).ConfigureAwait(false);
+                return;
+            case TriggerKind.ScreenRegionChange:
+                await WaitForRegionAsync(trigger, report, token).ConfigureAwait(false);
+                return;
+            default:
+                throw new InvalidOperationException("Unknown trigger kind: " + trigger.Kind);
+        }
+    }
+
+    private async Task WaitForProcessCloseAsync(TriggerDefinition trigger, Action<string> report, CancellationToken token)
+    {
+        string name = TriggerDefinition.ShortProcessName(trigger.ProcessName);
+        if (name.Length == 0)
+        {
+            throw new InvalidOperationException("The trigger has no process name to watch.");
+        }
+        string title = trigger.WindowTitleContains ?? string.Empty;
+        bool seen = IsRunning(name, title);
+        report(seen
+            ? "Waiting for " + name + " to close"
+            : "Waiting for " + name + " to start, then close");
+
+        while (true)
+        {
+            await Task.Delay(ProcessPollMilliseconds, token).ConfigureAwait(false);
+            bool running = IsRunning(name, title);
+            if (!seen)
+            {
+                if (running)
+                {
+                    seen = true;
+                    report(name + " is running; waiting for it to close");
+                }
+                continue;
+            }
+            if (!running)
+            {
+                report(name + " closed");
+                return;
+            }
+        }
+    }
+
+    private async Task WaitForMetricAsync(TriggerDefinition trigger, Action<string> report, CancellationToken token)
+    {
+        using MetricsSampler sampler = new MetricsSampler();
+        int poll = Math.Max(50, trigger.PollMilliseconds);
+        double threshold = trigger.Threshold;
+        double sustained = Math.Max(0, trigger.SustainedSeconds);
+        string unit = TriggerDefinition.Unit(trigger.Metric);
+        DateTime? holdingSince = null;
+        string lastText = string.Empty;
+
+        while (true)
+        {
+            double? value = sampler.Sample(trigger.Metric);
+            if (value is null)
+            {
+                string problem = sampler.LastError.Length > 0 ? sampler.LastError : "The counter is unavailable.";
+                if (problem != lastText)
+                {
+                    lastText = problem;
+                    report(problem);
+                }
+            }
+            else
+            {
+                bool condition = trigger.Direction == ThresholdDirection.Below ? value.Value <= threshold : value.Value >= threshold;
+                if (condition)
+                {
+                    holdingSince ??= DateTime.UtcNow;
+                    double held = (DateTime.UtcNow - holdingSince.Value).TotalSeconds;
+                    if (held >= sustained)
+                    {
+                        report(TriggerDefinition.MetricText(trigger.Metric) + " stayed "
+                            + (trigger.Direction == ThresholdDirection.Below ? "below " : "above ")
+                            + Format(threshold) + unit + " for " + Format(sustained) + " s");
+                        return;
+                    }
+                    lastText = TriggerDefinition.MetricText(trigger.Metric) + " " + Format(value.Value) + unit
+                        + " — condition holds, " + Format(Math.Max(0, sustained - held)) + " s to go";
+                }
+                else
+                {
+                    holdingSince = null;
+                    lastText = TriggerDefinition.MetricText(trigger.Metric) + " " + Format(value.Value) + unit
+                        + " — waiting for " + (trigger.Direction == ThresholdDirection.Below ? "below " : "above ")
+                        + Format(threshold) + unit;
+                }
+                report(lastText);
+            }
+            await Task.Delay(poll, token).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WaitForRegionAsync(TriggerDefinition trigger, Action<string> report, CancellationToken token)
+    {
+        int poll = Math.Max(100, trigger.PollMilliseconds);
+        using ScreenRegionSampler sampler = new ScreenRegionSampler(trigger.Region, trigger.PixelTolerance);
+        // The first grab is only the baseline.
+        string error;
+        sampler.Capture(out error);
+        report("Watching " + trigger.Region.Describe() + " for a " + Format(Math.Max(0.1, trigger.ChangePercent)) + "% change");
+
+        while (true)
+        {
+            await Task.Delay(poll, token).ConfigureAwait(false);
+            double changed = sampler.Capture(out error);
+            if (error.Length > 0)
+            {
+                report(error);
+                continue;
+            }
+            if (changed >= Math.Max(0.01, trigger.ChangePercent))
+            {
+                report(Format(changed) + "% of the region changed");
+                return;
+            }
+            report(Format(changed) + "% of " + trigger.Region.Describe() + " changed — waiting for "
+                + Format(trigger.ChangePercent) + "%");
+        }
+    }
+
+    private static async Task DelayReporting(double seconds, string text, Action<string> report, CancellationToken token)
+    {
+        DateTime end = DateTime.UtcNow.AddSeconds(seconds);
+        report(text);
+        while (true)
+        {
+            double remaining = (end - DateTime.UtcNow).TotalSeconds;
+            if (remaining <= 0)
+            {
+                return;
+            }
+            report(text + " — " + Format(remaining) + " s left");
+            await Task.Delay(500, token).ConfigureAwait(false);
+        }
+    }
+
+    private static bool IsRunning(string processName, string titleFragment)
+    {
+        try
+        {
+            Process[] processes = Process.GetProcessesByName(processName);
+            if (processes.Length == 0)
+            {
+                return false;
+            }
+            if (titleFragment.Length == 0)
+            {
+                return true;
+            }
+            foreach (Process process in processes)
+            {
+                try
+                {
+                    if (process.MainWindowTitle.IndexOf(titleFragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception)
+                {
+                    // A process owned by another user or one that just exited: treat as no match.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static string Format(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+}

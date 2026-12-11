@@ -1,0 +1,274 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+using SequenceRunner.Models;
+using SequenceRunner.Native;
+using SequenceRunner.Services;
+
+namespace SequenceRunner;
+
+public partial class App : Application
+{
+    private SingleInstanceGuard? guard;
+
+    private EventWaitHandle? showEvent;
+
+    private Thread? showListener;
+
+    private System.Windows.Forms.NotifyIcon? tray;
+
+    private System.Drawing.Icon? trayIcon;
+
+    private HotkeyService? hotkeys;
+
+    private bool exiting;
+
+    /// <summary>Settings as last saved; every window edits a copy and calls <see cref="ApplySettings"/>.</summary>
+    public static AppSettings Settings { get; private set; } = new AppSettings();
+
+    /// <summary>Path of the sequences file in use, recomputed whenever the settings change.</summary>
+    public static string SequencesPath { get; private set; } = string.Empty;
+
+    public static ActionExecutor Executor { get; private set; } = new ActionExecutor(() => Settings);
+
+    public static App Instance => (App)Current;
+
+    /// <summary>The window, or null when it has been closed for good.</summary>
+    public MainWindow? Shell => base.MainWindow as MainWindow;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        guard = new SingleInstanceGuard(@"Local\SequenceRunner.SingleInstance");
+        if (!guard.IsFirstInstance)
+        {
+            SingleInstanceGuard.ActivateRunningInstance("SequenceRunner");
+            SingleInstanceGuard.SignalRunningInstance();
+            Shutdown();
+            return;
+        }
+
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+
+        Settings = StorageService.LoadSettings();
+        SequencesPath = StorageService.ResolveSequencesPath(Settings);
+
+        hotkeys = new HotkeyService(Settings);
+        hotkeys.PositionCaptured += OnPositionCaptured;
+        hotkeys.ToggleRunPressed += OnToggleRunPressed;
+
+        // The tray icon exists before the window: "--hidden" start-ups and a run that finishes while the window
+        // is minimised both need somewhere to report.
+        CreateTrayIcon();
+
+        MainWindow window = new MainWindow();
+        MainWindow = window;
+
+        bool startHidden = Settings.StartHidden && !HasArgument(e.Args, "--show");
+        if (!startHidden)
+        {
+            window.Show();
+        }
+        if (hotkeys.LastError.Length > 0)
+        {
+            window.ReportStatus(hotkeys.LastError);
+        }
+
+        ListenForShowRequests(window);
+    }
+
+    /// <summary>Saves the settings, re-registers the shortcuts and re-points the sequences file if needed.</summary>
+    public void ApplySettings(AppSettings updated, bool reapplyStartup)
+    {
+        Settings = updated;
+        StorageService.SaveSettings(updated);
+        SequencesPath = StorageService.ResolveSequencesPath(updated);
+        hotkeys?.Apply(updated);
+
+        if (Shell is not null)
+        {
+            Shell.ApplyWindowOptions();
+            Shell.ReloadSequences();
+            if (hotkeys is not null && hotkeys.LastError.Length > 0)
+            {
+                Shell?.ReportStatus(hotkeys.LastError);
+            }
+        }
+
+        if (reapplyStartup)
+        {
+            if (!StartupRegistration.Apply(updated.StartWithWindows, updated.StartHidden, out string error))
+            {
+                Shell?.ReportStatus("The login entry could not be changed: " + error);
+            }
+            else
+            {
+                StartupRegistration.RefreshShell();
+            }
+        }
+    }
+
+    /// <summary>Hides the window into the notification area.</summary>
+    public void HideToTray()
+    {
+        Shell?.Hide();
+        tray?.ShowBalloonTip(2500, AppInfo.ProductName, "Still running — double-click the tray icon to come back.", System.Windows.Forms.ToolTipIcon.Info);
+    }
+
+    public void ShowBalloon(string title, string message)
+    {
+        tray?.ShowBalloonTip(5000, title, message, System.Windows.Forms.ToolTipIcon.Info);
+    }
+
+    /// <summary>Shows and focuses the window, including when it is hidden or minimised.</summary>
+    public void ShowMainWindow()
+    {
+        MainWindow? window = Shell;
+        if (window is null)
+        {
+            return;
+        }
+        window.Show();
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+        window.Activate();
+        window.Focus();
+    }
+
+    /// <summary>Closes for real: used by the tray menu and by the window when the user asks to exit.</summary>
+    public void ExitApplication()
+    {
+        exiting = true;
+        Shell?.AllowRealClose();
+        Shutdown();
+    }
+
+    public bool IsExiting => exiting;
+
+    private void OnPositionCaptured(object? sender, Win32Input.Point point)
+    {
+        bool usedByEditor = CaptureBus.Handler?.Invoke(point) ?? false;
+        if (!usedByEditor)
+        {
+            Shell?.AddClickAtCursor(point.X, point.Y);
+        }
+    }
+
+    private void OnToggleRunPressed(object? sender, EventArgs e)
+    {
+        Shell?.ToggleRun();
+    }
+
+    private void CreateTrayIcon()
+    {
+        try
+        {
+            trayIcon = AppIcon.Create(32);
+            tray = new System.Windows.Forms.NotifyIcon
+            {
+                Icon = trayIcon,
+                Text = AppInfo.ProductName + " " + AppInfo.DisplayVersion,
+                Visible = true,
+            };
+
+            System.Windows.Forms.ContextMenuStrip menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add("Show " + AppInfo.ProductName, null, (_, _) => ShowMainWindow());
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            menu.Items.Add("Start / stop the selected sequence", null, (_, _) => Shell?.ToggleRun());
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            menu.Items.Add("Exit", null, (_, _) => ExitApplication());
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += (_, _) => ShowMainWindow();
+        }
+        catch (Exception exception)
+        {
+            Shell?.ReportStatus("The tray icon could not be created: " + exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// A second launch cannot poke a hidden window, so it rings this event and the owning process shows itself.
+    /// </summary>
+    private void ListenForShowRequests(MainWindow window)
+    {
+        showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, SingleInstanceGuard.ShowEventName);
+        showListener = new Thread(() =>
+        {
+            try
+            {
+                EventWaitHandle handle = showEvent;
+                while (handle.WaitOne())
+                {
+                    window.Dispatcher.BeginInvoke(new Action(ShowMainWindow));
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // normal shutdown
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "SequenceRunner show listener",
+        };
+        showListener.Start();
+    }
+
+    private static bool HasArgument(string[] arguments, string expected)
+    {
+        foreach (string argument in arguments)
+        {
+            if (string.Equals(argument, expected, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        hotkeys?.Dispose();
+        hotkeys = null;
+        Executor.Dispose();
+        if (tray is not null)
+        {
+            tray.Visible = false;
+            tray.Dispose();
+            tray = null;
+        }
+        trayIcon?.Dispose();
+        trayIcon = null;
+        showEvent?.Set();
+        showEvent?.Dispose();
+        showEvent = null;
+        guard?.Dispose();
+        guard = null;
+        base.OnExit(e);
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        try
+        {
+            string logPath = Path.Combine(StorageService.DataDirectory, "crash.log");
+            Directory.CreateDirectory(StorageService.DataDirectory);
+            File.AppendAllText(logPath, DateTime.Now.ToString("s") + "  " + AppInfo.Version + "\n" + e.Exception + "\n\n");
+        }
+        catch (Exception)
+        {
+            // reporting a crash must not crash
+        }
+        MessageBox.Show(
+            "Unexpected error:\n\n" + e.Exception.Message,
+            AppInfo.ProductName,
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+        e.Handled = true;
+    }
+}

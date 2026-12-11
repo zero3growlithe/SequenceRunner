@@ -1,0 +1,56 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore SequenceRunner.csproj
+
+      - name: Build
+        run: dotnet build SequenceRunner.csproj -c Release --no-restore -p:SourceRevisionId=${{ github.sha }}
+
+      - name: Publish
+        run: dotnet publish SequenceRunner.csproj -c Release -r win-x64 --self-contained false -o publish -p:SourceRevisionId=${{ github.sha }}
+
+      - name: Verify published files
+        shell: pwsh
+        run: |
+          $required = @('publish\SequenceRunner.exe', 'publish\SequenceRunner.dll')
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Missing published file: $file" }
+          }
+          Get-ChildItem -LiteralPath 'publish' -Recurse -File |
+            Select-Object FullName, Length |
+            Sort-Object FullName |
+            Format-Table -AutoSize
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path publish\* -DestinationPath SequenceRunner-win-x64.zip -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SequenceRunner-win-x64
+          path: SequenceRunner-win-x64.zip
+          if-no-files-found: error
