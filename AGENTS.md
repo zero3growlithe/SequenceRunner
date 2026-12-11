@@ -26,6 +26,12 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
 * **Settings are edited as a copy.** `SettingsWindow` works on `AppSettings.Clone()` and only `App.ApplySettings`
   replaces the live object and persists it, so Cancel really cancels.
 * **Storage never throws at start-up.** A malformed file is copied to `<name>.broken` and defaults are used.
+* **`SequenceDefinition` raises `PropertyChanged`** for `IsRunning`, `RunLabel`, `Name` and `Summary`, so the
+  row Run/Stop button and the summary line follow the model. Do not rebuild `SequencesListBox.ItemsSource`
+  to refresh state — rebuilds are only for adding, renaming and deleting sequences.
+* **The tray balloon is a one-time hint.** `AppSettings.TrayHintShown` is persisted and `SettingsWindow`
+  clears it when "close to tray" is switched off and on again; never show it unconditionally in
+  `HideToTray`.
 * **Every sequence runs on its own.** `MainWindow.runs` maps a sequence id to a cancellation source; the
   per-row Run/Stop button, the header button, the global shortcut and the tray menu all go through
   `ToggleRun`/`StartSequence`/`StopSequence`. Never reintroduce a single "current run" field.

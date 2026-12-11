@@ -17,12 +17,17 @@ public partial class SettingsWindow : Window
 
     private readonly bool startupWasEnabled;
 
+    /// <summary>True when "close to tray" was off at some point in this visit: switching it back on earns a
+    /// fresh explanation in the notification area.</summary>
+    private bool closeToTrayWasOff;
+
     public SettingsWindow(AppSettings current)
     {
         InitializeComponent();
 
         draft = current.Clone();
         startupWasEnabled = current.StartWithWindows;
+        closeToTrayWasOff = !current.CloseToTray;
 
         CloseToTrayCheckBox.IsChecked = draft.CloseToTray;
         AlwaysOnTopCheckBox.IsChecked = draft.AlwaysOnTop;
@@ -45,6 +50,14 @@ public partial class SettingsWindow : Window
 
     /// <summary>True when the login entry has to be written or removed.</summary>
     public bool StartupChanged { get; private set; }
+
+    private void CloseToTray_Click(object sender, RoutedEventArgs e)
+    {
+        if (CloseToTrayCheckBox.IsChecked != true)
+        {
+            closeToTrayWasOff = true;
+        }
+    }
 
     private void StartWithWindows_Click(object sender, RoutedEventArgs e)
     {
@@ -175,6 +188,12 @@ public partial class SettingsWindow : Window
         draft.TelegramBotToken = (BotTokenTextBox.Text ?? string.Empty).Trim();
         draft.TelegramChatId = (ChatIdTextBox.Text ?? string.Empty).Trim();
         draft.ConfigFilePath = path;
+
+        if (draft.CloseToTray && closeToTrayWasOff)
+        {
+            // Switched off and on again: the "still running" balloon explains itself once more.
+            draft.TrayHintShown = false;
+        }
 
         StartupChanged = draft.StartWithWindows != startupWasEnabled;
         Result = draft;

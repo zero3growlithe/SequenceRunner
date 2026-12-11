@@ -32,6 +32,12 @@ public sealed class AppSettings
     /// <summary>Id of the sequence the window had selected, so the selection survives a restart.</summary>
     public string LastSequenceId { get; set; } = string.Empty;
 
+    /// <summary>
+    /// True once the "still running in the notification area" balloon has been shown. It stays set until
+    /// "close to tray" is switched off and on again, so the hint is seen exactly once per opt-in.
+    /// </summary>
+    public bool TrayHintShown { get; set; }
+
     public AppSettings Clone()
     {
         return new AppSettings
@@ -46,6 +52,7 @@ public sealed class AppSettings
             TelegramBotToken = TelegramBotToken,
             TelegramChatId = TelegramChatId,
             LastSequenceId = LastSequenceId,
+            TrayHintShown = TrayHintShown,
         };
     }
 }

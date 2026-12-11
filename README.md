@@ -85,7 +85,8 @@ The shortcut is configurable in **Settings → Shortcuts**, together with the st
 Everything sits behind the **Settings** button in the header:
 
 * close to the notification area instead of quitting (with that off, closing the window really ends the
-  app), always on top,
+  app; the "still running in the tray" balloon is shown once per opt-in, and again only after the option
+  is switched off and on again), always on top,
 * start when Windows starts, start hidden in the notification area,
 * both keyboard shortcuts (any combination, Backspace clears),
 * Telegram bot token and chat id, with a **Send a test message** button,

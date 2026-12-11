@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 
 namespace SequenceRunner.Models;
@@ -89,7 +90,7 @@ public sealed class SequenceStep
 }
 
 /// <summary>One saved automation: a name, a loop flag and the ordered steps.</summary>
-public sealed class SequenceDefinition
+public sealed class SequenceDefinition : INotifyPropertyChanged
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
@@ -100,13 +101,38 @@ public sealed class SequenceDefinition
 
     public List<SequenceStep> Steps { get; set; } = new List<SequenceStep>();
 
+    /// <summary>Raised when <see cref="IsRunning"/> changes, so the row button follows without a list rebuild.</summary>
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private bool isRunning;
+
     /// <summary>True while this sequence is walking; several sequences can run at the same time.</summary>
     [JsonIgnore]
-    public bool IsRunning { get; set; }
+    public bool IsRunning
+    {
+        get => isRunning;
+        set
+        {
+            if (isRunning == value)
+            {
+                return;
+            }
+            isRunning = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRunning)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RunLabel)));
+        }
+    }
 
     /// <summary>Label of the per-sequence button in the list.</summary>
     [JsonIgnore]
     public string RunLabel => IsRunning ? "Stop" : "Run";
+
+    /// <summary>Announces a rename or a changed step list to the sequence list.</summary>
+    public void NotifyDetailsChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Summary)));
+    }
 
     public string Summary
     {

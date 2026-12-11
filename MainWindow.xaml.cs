@@ -123,6 +123,7 @@ public partial class MainWindow : Window
                 rows.Add(new StepRow(index, sequence.Steps[index]));
             }
         }
+        sequence?.NotifyDetailsChanged();
         StepsHeaderTextBlock.Text = sequence is null ? "Steps" : sequence.Name + " — " + sequence.Steps.Count + " step(s)";
         LoopCheckBox.IsChecked = sequence?.Loop ?? false;
         UpdateButtons();
@@ -798,8 +799,7 @@ public partial class MainWindow : Window
         runs[sequence.Id] = cancellation;
         sequence.IsRunning = true;
         ReportStatus("Started " + sequence.Name + ".");
-        // The rebuild is deferred: this runs from a click on a button that lives inside the very list it renews.
-        Dispatcher.BeginInvoke(new Action(RefreshSequencesInPlace));
+        UpdateButtons();
         RunAsync(sequence, cancellation);
     }
 
@@ -846,10 +846,15 @@ public partial class MainWindow : Window
         finally
         {
             App.Executor.BalloonRequested -= OnBalloonRequested;
-            runs.Remove(sequence.Id);
+            // Only the run that owns the entry may clear it: a restart during shutdown would otherwise
+            // untrack the new run and leave it running with a "Run" button.
+            if (runs.TryGetValue(sequence.Id, out CancellationTokenSource? current) && ReferenceEquals(current, cancellation))
+            {
+                runs.Remove(sequence.Id);
+                sequence.IsRunning = false;
+            }
             cancellation.Dispose();
-            sequence.IsRunning = false;
-            RefreshSequencesInPlace();
+            UpdateButtons();
         }
     }
 

@@ -111,11 +111,17 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Hides the window into the notification area.</summary>
+    /// <summary>Hides the window into the notification area; explains itself the first time only.</summary>
     public void HideToTray()
     {
         Shell?.Hide();
-        tray?.ShowBalloonTip(2500, AppInfo.ProductName, "Still running — double-click the tray icon to come back.", System.Windows.Forms.ToolTipIcon.Info);
+        if (Settings.TrayHintShown)
+        {
+            return;
+        }
+        ShowBalloon(AppInfo.ProductName, "Still running — double-click the tray icon to come back.");
+        Settings.TrayHintShown = true;
+        StorageService.SaveSettings(Settings);
     }
 
     public void ShowBalloon(string title, string message)

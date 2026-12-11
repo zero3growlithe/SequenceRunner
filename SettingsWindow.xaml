@@ -33,6 +33,7 @@
                     <StackPanel>
                         <CheckBox x:Name="CloseToTrayCheckBox"
                                   Content="Close to the notification area instead of quitting"
+                                  Click="CloseToTray_Click"
                                   ToolTip="The tray icon keeps the app running and its shortcuts registered" />
                         <CheckBox x:Name="AlwaysOnTopCheckBox" Content="Always on top" Margin="0,8,0,0" />
                         <CheckBox x:Name="StartWithWindowsCheckBox"
