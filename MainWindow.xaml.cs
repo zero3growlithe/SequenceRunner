@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -22,7 +24,12 @@ public partial class MainWindow : Window
 
     private SequenceCollection collection = new SequenceCollection();
 
-    private CancellationTokenSource? runCancellation;
+    /// <summary>One cancellation source per sequence: several sequences may walk at the same time.</summary>
+    private readonly Dictionary<string, CancellationTokenSource> runs = new Dictionary<string, CancellationTokenSource>();
+
+    private readonly Stack<UndoEntry> undoStack = new Stack<UndoEntry>();
+
+    private readonly Stack<UndoEntry> redoStack = new Stack<UndoEntry>();
 
     private bool allowClose;
 
@@ -36,12 +43,16 @@ public partial class MainWindow : Window
 
         AppNameTextBlock.Text = AppInfo.ProductName;
         VersionTextBlock.Text = AppInfo.DisplayVersion;
-        HeaderIconImage.Source = LoadHeaderIcon();
+        ImageSource? icon = LoadHeaderIcon();
+        HeaderIconImage.Source = icon;
+        // Without this the taskbar and the title bar show the generic WPF icon.
+        Icon = icon;
         Title = AppInfo.ProductName + " " + AppInfo.DisplayVersion;
 
         SequencesListBox.ItemsSource = sequences;
         StepsListBox.ItemsSource = rows;
-        HintTextBlock.Text = App.Settings.CapturePositionHotkey.Describe() + " adds a click at the cursor — change it in Settings";
+        HintTextBlock.Text = App.Settings.CapturePositionHotkey.Describe()
+            + " adds a click at the cursor · Delete removes · Ctrl+Z / Ctrl+Y undo and redo · both shortcuts live in Settings";
 
         ApplyWindowOptions();
         ReloadSequences();
@@ -59,6 +70,8 @@ public partial class MainWindow : Window
         sequences.Clear();
         foreach (SequenceDefinition sequence in collection.Sequences)
         {
+            // A reload replaces the objects; the runs of this session keep going under the same ids.
+            sequence.IsRunning = runs.ContainsKey(sequence.Id);
             sequences.Add(sequence);
         }
 
@@ -120,7 +133,13 @@ public partial class MainWindow : Window
         SequenceDefinition? sequence = SelectedSequence;
         AddClickButton.IsEnabled = sequence is not null;
         LoopCheckBox.IsEnabled = sequence is not null;
-        RunButton.IsEnabled = sequence is not null && sequence.Steps.Count > 0;
+        bool running = sequence is not null && runs.ContainsKey(sequence.Id);
+        RunButton.IsEnabled = sequence is not null && (running || sequence.Steps.Count > 0);
+        RunButton.Content = running ? "Stop" : "Run";
+        RunButton.Background = (Brush)FindResource(running ? "OffBrush" : "OnBrush");
+        RunButton.BorderBrush = (Brush)FindResource(running ? "LineBrush" : "OnBorderBrush");
+        UndoButton.IsEnabled = undoStack.Count > 0;
+        RedoButton.IsEnabled = redoStack.Count > 0;
     }
 
     /// <summary>Applies the window options the settings own.</summary>
@@ -150,6 +169,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        // ShutdownMode is OnMainWindowClose: with "close to tray" switched off, closing really ends the app.
         if (!allowClose && App.Settings.CloseToTray)
         {
             e.Cancel = true;
@@ -157,9 +177,9 @@ public partial class MainWindow : Window
             App.Instance.HideToTray();
             return;
         }
-        if (runCancellation is not null)
+        foreach (CancellationTokenSource cancellation in runs.Values)
         {
-            runCancellation.Cancel();
+            cancellation.Cancel();
         }
         base.OnClosing(e);
     }
@@ -359,6 +379,7 @@ public partial class MainWindow : Window
         StepEditorWindow window = new StepEditorWindow(row.Step) { Owner = this };
         if (window.ShowDialog() == true && window.Result is not null)
         {
+            PushUndo("edit step " + (row.Index + 1));
             sequence.Steps[row.Index] = window.Result;
             SaveSequences();
             RefreshSteps();
@@ -375,6 +396,7 @@ public partial class MainWindow : Window
         {
             return;
         }
+        PushUndo("remove step " + (row.Index + 1));
         sequence.Steps.RemoveAt(row.Index);
         SaveSequences();
         RefreshSteps();
@@ -408,6 +430,7 @@ public partial class MainWindow : Window
         {
             return;
         }
+        PushUndo("move step " + (row.Index + 1));
         SequenceStep moved = sequence.Steps[row.Index];
         sequence.Steps.RemoveAt(row.Index);
         sequence.Steps.Insert(target, moved);
@@ -441,6 +464,7 @@ public partial class MainWindow : Window
 
     private void InsertStep(SequenceDefinition sequence, SequenceStep step)
     {
+        PushUndo("add " + (step.Kind == StepKind.Trigger ? "a wait" : "an action"));
         int at = rows.Count;
         StepRow? row = SelectedRow;
         if (row is not null)
@@ -490,6 +514,164 @@ public partial class MainWindow : Window
             WindowState = WindowState.Normal;
         }
         Activate();
+    }
+
+    // ── Undo and redo ───────────────────────────────────────────────────────
+
+    /// <summary>One remembered state of one sequence, taken before a change was applied.</summary>
+    private sealed class UndoEntry
+    {
+        public UndoEntry(string sequenceId, string description, List<SequenceStep> steps)
+        {
+            SequenceId = sequenceId;
+            Description = description;
+            Steps = steps;
+        }
+
+        public string SequenceId { get; }
+
+        public string Description { get; }
+
+        public List<SequenceStep> Steps { get; }
+    }
+
+    /// <summary>Remembers the steps of the selected sequence before they are changed.</summary>
+    private void PushUndo(string description)
+    {
+        SequenceDefinition? sequence = SelectedSequence;
+        if (sequence is null)
+        {
+            return;
+        }
+        undoStack.Push(new UndoEntry(sequence.Id, description, CloneSteps(sequence.Steps)));
+        redoStack.Clear();
+        UpdateButtons();
+    }
+
+    private static List<SequenceStep> CloneSteps(List<SequenceStep> steps)
+    {
+        List<SequenceStep> copy = new List<SequenceStep>();
+        foreach (SequenceStep step in steps)
+        {
+            copy.Add(Clone(step));
+        }
+        return copy;
+    }
+
+    private SequenceDefinition? FindSequence(string id)
+    {
+        foreach (SequenceDefinition sequence in sequences)
+        {
+            if (sequence.Id == id)
+            {
+                return sequence;
+            }
+        }
+        return null;
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        Undo();
+    }
+
+    private void Redo_Click(object sender, RoutedEventArgs e)
+    {
+        Redo();
+    }
+
+    private void Undo()
+    {
+        if (undoStack.Count == 0)
+        {
+            ReportStatus("There is nothing to undo.");
+            return;
+        }
+        UndoEntry entry = undoStack.Pop();
+        SequenceDefinition? sequence = FindSequence(entry.SequenceId);
+        if (sequence is null)
+        {
+            ReportStatus("The sequence that change belonged to is gone.");
+            UpdateButtons();
+            return;
+        }
+        redoStack.Push(new UndoEntry(sequence.Id, entry.Description, CloneSteps(sequence.Steps)));
+        sequence.Steps = CloneSteps(entry.Steps);
+        SequencesListBox.SelectedItem = sequence;
+        SaveSequences();
+        RefreshSteps();
+        ReportStatus("Undone: " + entry.Description + ".");
+    }
+
+    private void Redo()
+    {
+        if (redoStack.Count == 0)
+        {
+            ReportStatus("There is nothing to redo.");
+            return;
+        }
+        UndoEntry entry = redoStack.Pop();
+        SequenceDefinition? sequence = FindSequence(entry.SequenceId);
+        if (sequence is null)
+        {
+            ReportStatus("The sequence that change belonged to is gone.");
+            UpdateButtons();
+            return;
+        }
+        undoStack.Push(new UndoEntry(sequence.Id, entry.Description, CloneSteps(sequence.Steps)));
+        sequence.Steps = CloneSteps(entry.Steps);
+        SequencesListBox.SelectedItem = sequence;
+        SaveSequences();
+        RefreshSteps();
+        ReportStatus("Redone: " + entry.Description + ".");
+    }
+
+    // ── Keyboard: Delete, Ctrl+Z, Ctrl+Y ────────────────────────────────────
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+
+        // Inside a text box the keys belong to the text box: it has its own undo and its own Delete.
+        if (Keyboard.FocusedElement is TextBoxBase)
+        {
+            return;
+        }
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+        {
+            return;
+        }
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        if (e.Key == Key.Z && !shift)
+        {
+            e.Handled = true;
+            Undo();
+        }
+        else if (e.Key == Key.Y || (e.Key == Key.Z && shift))
+        {
+            e.Handled = true;
+            Redo();
+        }
+    }
+
+    private void StepsListBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+        {
+            return;
+        }
+        e.Handled = true;
+        DeleteStep_Click(sender, e);
+    }
+
+    private void SequencesListBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+        {
+            return;
+        }
+        e.Handled = true;
+        DeleteSequence_Click(sender, e);
     }
 
     // ── Drag and drop reordering ────────────────────────────────────────────
@@ -543,6 +725,7 @@ public partial class MainWindow : Window
         {
             return;
         }
+        PushUndo("drag step " + (from + 1) + " to " + (to + 1));
         SequenceStep moved = sequence.Steps[from];
         sequence.Steps.RemoveAt(from);
         sequence.Steps.Insert(to, moved);
@@ -573,38 +756,78 @@ public partial class MainWindow : Window
         ToggleRun();
     }
 
-    /// <summary>Start or stop; the tray menu and the optional global shortcut call the same method.</summary>
+    /// <summary>Start or stop the selected sequence; the tray menu and the global shortcut call the same method.</summary>
     public void ToggleRun()
     {
-        if (runCancellation is not null)
-        {
-            runCancellation.Cancel();
-            ReportStatus("Stopping after the current step…");
-            return;
-        }
         SequenceDefinition? sequence = SelectedSequence;
         if (sequence is null)
         {
             ReportStatus("Choose a sequence first.");
             return;
         }
-        if (sequence.Steps.Count == 0)
+        if (runs.ContainsKey(sequence.Id))
         {
-            ReportStatus("That sequence has no steps yet.");
+            StopSequence(sequence);
             return;
         }
-
-        runCancellation = new CancellationTokenSource();
-        RunButton.Content = "Stop";
-        RunButton.Background = (Brush)FindResource("OffBrush");
-        RunButton.BorderBrush = (Brush)FindResource("LineBrush");
-        StartAsync(sequence, runCancellation);
+        StartSequence(sequence);
     }
 
-    private async void StartAsync(SequenceDefinition sequence, CancellationTokenSource cancellation)
+    private void RowRun_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not SequenceDefinition sequence)
+        {
+            return;
+        }
+        if (runs.ContainsKey(sequence.Id))
+        {
+            StopSequence(sequence);
+            return;
+        }
+        StartSequence(sequence);
+    }
+
+    private void StartSequence(SequenceDefinition sequence)
+    {
+        if (sequence.Steps.Count == 0)
+        {
+            ReportStatus(sequence.Name + " has no steps yet.");
+            return;
+        }
+        CancellationTokenSource cancellation = new CancellationTokenSource();
+        runs[sequence.Id] = cancellation;
+        sequence.IsRunning = true;
+        RefreshSequencesInPlace();
+        ReportStatus("Started " + sequence.Name + ".");
+        RunAsync(sequence, cancellation);
+    }
+
+    private void StopSequence(SequenceDefinition sequence)
+    {
+        if (!runs.TryGetValue(sequence.Id, out CancellationTokenSource? cancellation))
+        {
+            return;
+        }
+        cancellation.Cancel();
+        ReportStatus("Stopping " + sequence.Name + " after the current step…");
+    }
+
+    /// <summary>Stops every running sequence; used by the tray menu.</summary>
+    public void StopAll()
+    {
+        foreach (SequenceDefinition sequence in new List<SequenceDefinition>(sequences))
+        {
+            if (runs.ContainsKey(sequence.Id))
+            {
+                StopSequence(sequence);
+            }
+        }
+    }
+
+    private async void RunAsync(SequenceDefinition sequence, CancellationTokenSource cancellation)
     {
         SequenceEngine engine = new SequenceEngine(App.Executor);
-        engine.Reported += (_, report) => ReportStatus(report.Text);
+        engine.Reported += (_, report) => ReportStatus(sequence.Name + ": " + report.Text);
         App.Executor.BalloonRequested += OnBalloonRequested;
         try
         {
@@ -613,21 +836,19 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            ReportStatus("Stopped.");
+            ReportStatus(sequence.Name + " stopped.");
         }
         catch (Exception exception)
         {
-            ReportStatus("The run stopped: " + exception.Message);
+            ReportStatus(sequence.Name + " stopped: " + exception.Message);
         }
         finally
         {
             App.Executor.BalloonRequested -= OnBalloonRequested;
+            runs.Remove(sequence.Id);
             cancellation.Dispose();
-            runCancellation = null;
-            RunButton.Content = "Run";
-            RunButton.Background = (Brush)FindResource("OnBrush");
-            RunButton.BorderBrush = (Brush)FindResource("OnBorderBrush");
-            UpdateButtons();
+            sequence.IsRunning = false;
+            RefreshSequencesInPlace();
         }
     }
 

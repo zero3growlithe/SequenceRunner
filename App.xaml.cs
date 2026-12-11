@@ -133,8 +133,14 @@ public partial class App : Application
     public void ShowMainWindow()
     {
         MainWindow? window = Shell;
-        if (window is null)
+        if (window is null || !window.IsLoaded)
         {
+            // The window can only be gone if it was closed for real; a closed WPF window cannot be shown
+            // again, so a fresh one takes its place instead of leaving the tray icon doing nothing.
+            MainWindow replacement = new MainWindow();
+            MainWindow = replacement;
+            replacement.Show();
+            replacement.Activate();
             return;
         }
         window.Show();
@@ -186,6 +192,7 @@ public partial class App : Application
             menu.Items.Add("Show " + AppInfo.ProductName, null, (_, _) => ShowMainWindow());
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add("Start / stop the selected sequence", null, (_, _) => Shell?.ToggleRun());
+            menu.Items.Add("Stop every running sequence", null, (_, _) => Shell?.StopAll());
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add("Exit", null, (_, _) => ExitApplication());
             tray.ContextMenuStrip = menu;

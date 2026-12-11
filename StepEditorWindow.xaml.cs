@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using SequenceRunner.Models;
 using SequenceRunner.Native;
 using SequenceRunner.Services;
+using SequenceRunner.Views;
 
 namespace SequenceRunner;
 
@@ -99,7 +100,7 @@ public partial class StepEditorWindow : Window
         ActionDefinition action = step.Action ?? new ActionDefinition();
 
         TriggerDelayTextBox.Text = Text(trigger.DelaySeconds);
-        ProcessNameTextBox.Text = trigger.ProcessName;
+        ProcessComboBox.Text = trigger.ProcessName;
         WindowTitleTextBox.Text = trigger.WindowTitleContains;
         ThresholdTextBox.Text = Text(trigger.Threshold);
         SustainedTextBox.Text = Text(trigger.SustainedSeconds);
@@ -133,6 +134,16 @@ public partial class StepEditorWindow : Window
         TelegramChatOverrideTextBox.Text = action.TelegramChatId;
         NotifyTitleTextBox.Text = action.Title;
         NotifyMessageTextBox.Text = action.Message;
+        WindowComboBox.Text = action.TargetProcess;
+        ActivateTitleTextBox.Text = action.TargetTitle;
+        OpenPathTextBox.Text = action.Path;
+        OpenArgumentsTextBox.Text = action.Arguments;
+        CommandLineTextBox.Text = action.CommandLine;
+        WorkingFolderTextBox.Text = action.WorkingDirectory;
+        HideWindowCheckBox.IsChecked = action.HideWindow;
+        WaitForExitCheckBox.IsChecked = action.WaitForExit;
+        LoadProcessList();
+        LoadWindowList();
     }
 
     // ── Kind switching ──────────────────────────────────────────────────────
@@ -174,14 +185,13 @@ public partial class StepEditorWindow : Window
     {
         suppressKindEvents = true;
         List<KindOption> options = new List<KindOption>();
-        int selected = 0;
         if (GroupIsTrigger)
         {
             options.Add(KindOption.ForTrigger(TriggerKind.TimeDelay, "Wait a number of seconds"));
             options.Add(KindOption.ForTrigger(TriggerKind.ProcessClosed, "Wait until a program closes"));
+            options.Add(KindOption.ForTrigger(TriggerKind.ProcessOpened, "Wait until a program opens"));
             options.Add(KindOption.ForTrigger(TriggerKind.MetricThreshold, "Wait until a usage value crosses a threshold"));
             options.Add(KindOption.ForTrigger(TriggerKind.ScreenRegionChange, "Wait until a screen region changes"));
-            selected = (int)rememberedTrigger;
         }
         else
         {
@@ -189,14 +199,33 @@ public partial class StepEditorWindow : Window
             options.Add(KindOption.ForAction(ActionKind.KeyPress, "Press a key combination"));
             options.Add(KindOption.ForAction(ActionKind.TypeText, "Type a text"));
             options.Add(KindOption.ForAction(ActionKind.Delay, "Pause"));
+            options.Add(KindOption.ForAction(ActionKind.ActivateWindow, "Switch to a window"));
+            options.Add(KindOption.ForAction(ActionKind.OpenTarget, "Open a program, file, folder or shortcut"));
+            options.Add(KindOption.ForAction(ActionKind.RunCommand, "Run a command line command"));
             options.Add(KindOption.ForAction(ActionKind.Telegram, "Send a Telegram message"));
             options.Add(KindOption.ForAction(ActionKind.Notification, "Show a notification"));
-            selected = (int)rememberedAction;
         }
         KindComboBox.ItemsSource = options;
-        KindComboBox.SelectedIndex = selected >= 0 && selected < options.Count ? selected : 0;
+        KindComboBox.SelectedIndex = IndexOfKind(options);
         suppressKindEvents = false;
         Title = GroupIsTrigger ? "Wait step" : "Action step";
+    }
+
+    private int IndexOfKind(List<KindOption> options)
+    {
+        for (int index = 0; index < options.Count; index++)
+        {
+            KindOption option = options[index];
+            if (option.IsTrigger && option.Trigger == rememberedTrigger)
+            {
+                return index;
+            }
+            if (!option.IsTrigger && option.Action == rememberedAction)
+            {
+                return index;
+            }
+        }
+        return 0;
     }
 
     private TriggerKind CurrentTrigger =>
@@ -212,13 +241,16 @@ public partial class StepEditorWindow : Window
         ActionKind actionKind = CurrentAction;
 
         SetVisible(TriggerDelayPanel, trigger && triggerKind == TriggerKind.TimeDelay);
-        SetVisible(TriggerProcessPanel, trigger && triggerKind == TriggerKind.ProcessClosed);
+        SetVisible(TriggerProcessPanel, trigger && triggerKind is TriggerKind.ProcessClosed or TriggerKind.ProcessOpened);
         SetVisible(TriggerMetricPanel, trigger && triggerKind == TriggerKind.MetricThreshold);
         SetVisible(TriggerRegionPanel, trigger && triggerKind == TriggerKind.ScreenRegionChange);
         SetVisible(ActionClickPanel, !trigger && actionKind == ActionKind.MouseClick);
         SetVisible(ActionKeyPanel, !trigger && actionKind == ActionKind.KeyPress);
         SetVisible(ActionTextPanel, !trigger && actionKind == ActionKind.TypeText);
         SetVisible(ActionDelayPanel, !trigger && actionKind == ActionKind.Delay);
+        SetVisible(ActionActivatePanel, !trigger && actionKind == ActionKind.ActivateWindow);
+        SetVisible(ActionOpenPanel, !trigger && actionKind == ActionKind.OpenTarget);
+        SetVisible(ActionCommandPanel, !trigger && actionKind == ActionKind.RunCommand);
         SetVisible(ActionTelegramPanel, !trigger && actionKind == ActionKind.Telegram);
         SetVisible(ActionNotifyPanel, !trigger && actionKind == ActionKind.Notification);
 
@@ -251,6 +283,8 @@ public partial class StepEditorWindow : Window
         ClickHint.Text = "Press " + shortcut + " anywhere with the cursor where the click belongs; the window comes back by itself.";
         KeyHint.Text = "Click the box, then press the combination. Backspace clears it.";
         TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings.";
+        ActivateHint.Text = "Picking a window from the list pins both the program and its title; type only a program name to accept any window of it.";
+        ProcessHint.Text = "Processes that are not running yet cannot be listed: type the name of the program you are about to start.";
         PickClickButton.Content = "Pick with " + shortcut;
         PickRegionButton.Content = pickingRegion ? "Waiting for the second corner…" : "Pick with " + shortcut;
     }
@@ -341,6 +375,117 @@ public partial class StepEditorWindow : Window
         UpdateHints();
     }
 
+    // ── Pickers ─────────────────────────────────────────────────────────────
+
+    private void LoadProcessList()
+    {
+        string current = (ProcessComboBox.Text ?? string.Empty).Trim();
+        ProcessComboBox.ItemsSource = ProcessCatalog.RunningProcessNames();
+        ProcessComboBox.Text = current;
+    }
+
+    private void LoadWindowList()
+    {
+        string current = (WindowComboBox.Text ?? string.Empty).Trim();
+        WindowComboBox.ItemsSource = ProcessCatalog.OpenWindows();
+        WindowComboBox.Text = current;
+    }
+
+    private void RefreshProcesses_Click(object sender, RoutedEventArgs e)
+    {
+        LoadProcessList();
+        MessageTextBlock.Text = "The process list was read again.";
+    }
+
+    private void RefreshWindows_Click(object sender, RoutedEventArgs e)
+    {
+        LoadWindowList();
+        MessageTextBlock.Text = "The window list was read again.";
+    }
+
+    private void BrowseOpen_Click(object sender, RoutedEventArgs e)
+    {
+        Microsoft.Win32.OpenFileDialog dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "What should the step open?",
+            Filter = "Programs and shortcuts (*.exe;*.lnk;*.bat;*.cmd;*.ps1)|*.exe;*.lnk;*.bat;*.cmd;*.ps1|All files (*.*)|*.*",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            OpenPathTextBox.Text = dialog.FileName;
+        }
+    }
+
+    private void BrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Microsoft.Win32.OpenFolderDialog dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Where should the command start?",
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            WorkingFolderTextBox.Text = dialog.FolderName;
+        }
+    }
+
+    // ── Screen region ───────────────────────────────────────────────────────
+
+    /// <summary>The rectangle written in the four boxes, or an empty one when the text is not a number.</summary>
+    private ScreenRegion RegionFromFields()
+    {
+        return new ScreenRegion
+        {
+            X = ReadInteger(RegionXTextBox),
+            Y = ReadInteger(RegionYTextBox),
+            Width = ReadInteger(RegionWidthTextBox),
+            Height = ReadInteger(RegionHeightTextBox),
+        };
+    }
+
+    private static int ReadInteger(TextBox box)
+    {
+        return int.TryParse((box.Text ?? string.Empty).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+            ? value
+            : 0;
+    }
+
+    private void DrawRegion_Click(object sender, RoutedEventArgs e)
+    {
+        // The editor steps aside so the rectangle can be dragged over the very thing it covers.
+        Hide();
+        RegionSelectorWindow selector = new RegionSelectorWindow();
+        bool accepted = selector.ShowDialog() == true;
+        ScreenRegion? region = selector.Result;
+        Show();
+        Activate();
+        if (!accepted || region is null)
+        {
+            MessageTextBlock.Text = "The region was not changed.";
+            return;
+        }
+        RegionXTextBox.Text = region.X.ToString(CultureInfo.InvariantCulture);
+        RegionYTextBox.Text = region.Y.ToString(CultureInfo.InvariantCulture);
+        RegionWidthTextBox.Text = region.Width.ToString(CultureInfo.InvariantCulture);
+        RegionHeightTextBox.Text = region.Height.ToString(CultureInfo.InvariantCulture);
+        pickingRegion = false;
+        firstCorner = null;
+        UpdateHints();
+        MessageTextBlock.Text = "Region taken: " + region.Describe() + ".";
+    }
+
+    private void ShowRegion_Click(object sender, RoutedEventArgs e)
+    {
+        ScreenRegion region = RegionFromFields();
+        if (region.Width < 2 || region.Height < 2)
+        {
+            MessageTextBlock.Text = "Draw or pick a region first.";
+            return;
+        }
+        RegionHighlightWindow.Flash(this, region);
+        MessageTextBlock.Text = "The rectangle is drawn on the screen for two seconds.";
+    }
+
     private void UseSettingsChat_Click(object sender, RoutedEventArgs e)
     {
         TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
@@ -382,7 +527,7 @@ public partial class StepEditorWindow : Window
             {
                 Kind = CurrentTrigger,
                 DelaySeconds = Number(TriggerDelayTextBox, "Seconds to wait", 0, 86400 * 30),
-                ProcessName = ProcessNameTextBox.Text.Trim(),
+                ProcessName = TriggerDefinition.ShortProcessName(ProcessComboBox.Text ?? string.Empty),
                 WindowTitleContains = WindowTitleTextBox.Text.Trim(),
                 Metric = (MonitorMetric)Math.Max(0, MetricComboBox.SelectedIndex),
                 Direction = DirectionComboBox.SelectedIndex == 1 ? ThresholdDirection.Above : ThresholdDirection.Below,
@@ -422,7 +567,31 @@ public partial class StepEditorWindow : Window
             Title = NotifyTitleTextBox.Text.Trim(),
             UseSettingsChat = UseSettingsChatCheckBox.IsChecked == true,
             TelegramChatId = TelegramChatOverrideTextBox.Text.Trim(),
+            Path = OpenPathTextBox.Text.Trim(),
+            Arguments = OpenArgumentsTextBox.Text.Trim(),
+            CommandLine = CommandLineTextBox.Text.Trim(),
+            WorkingDirectory = WorkingFolderTextBox.Text.Trim(),
+            HideWindow = HideWindowCheckBox.IsChecked == true,
+            WaitForExit = WaitForExitCheckBox.IsChecked == true,
         };
+        if (action.Kind == ActionKind.ActivateWindow)
+        {
+            action.TargetTitle = ActivateTitleTextBox.Text.Trim();
+            string chosen = (WindowComboBox.Text ?? string.Empty).Trim();
+            int separator = chosen.IndexOf(" — ", StringComparison.Ordinal);
+            if (separator > 0)
+            {
+                action.TargetProcess = chosen.Substring(0, separator).Trim();
+                if (action.TargetTitle.Length == 0)
+                {
+                    action.TargetTitle = chosen.Substring(separator + 3).Trim();
+                }
+            }
+            else
+            {
+                action.TargetProcess = TriggerDefinition.ShortProcessName(chosen);
+            }
+        }
         return new SequenceStep { Kind = StepKind.Action, Action = action };
     }
 
@@ -432,7 +601,7 @@ public partial class StepEditorWindow : Window
         if (step.Kind == StepKind.Trigger)
         {
             TriggerDefinition trigger = step.Trigger!;
-            if (trigger.Kind == TriggerKind.ProcessClosed && trigger.ProcessName.Length == 0)
+            if ((trigger.Kind is TriggerKind.ProcessClosed or TriggerKind.ProcessOpened) && trigger.ProcessName.Length == 0)
             {
                 return "Type the process to watch, for example notepad.";
             }
@@ -447,6 +616,18 @@ public partial class StepEditorWindow : Window
         if (action.Kind == ActionKind.KeyPress && action.Keys.Length == 0)
         {
             return "Click the key box and press the combination to send.";
+        }
+        if (action.Kind == ActionKind.ActivateWindow && action.TargetProcess.Length == 0)
+        {
+            return "Pick the window to switch to, or type the name of its program.";
+        }
+        if (action.Kind == ActionKind.OpenTarget && action.Path.Length == 0)
+        {
+            return "Choose what the step should open.";
+        }
+        if (action.Kind == ActionKind.RunCommand && action.CommandLine.Length == 0)
+        {
+            return "Type the command to run.";
         }
         if (action.Kind == ActionKind.Telegram)
         {

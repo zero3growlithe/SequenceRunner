@@ -33,6 +33,42 @@ public static class Win32Input
     public const int VirtualScreenWidth = 78;
     public const int VirtualScreenHeight = 79;
 
+    public const int SwShow = 5;
+    public const int SwRestore = 9;
+
+    public const uint SwpNoActivate = 0x0010;
+    public const uint SwpShowWindow = 0x0040;
+    public const int GwlExStyle = -20;
+    public const int WsExTransparent = 0x00000020;
+    public const int WsExLayered = 0x00080000;
+    public const int WsExNoActivate = 0x08000000;
+    public static readonly IntPtr HwndTopmost = new IntPtr(-1);
+
+    /// <summary>Places a window on the virtual screen rectangle, in physical pixels, without resizing the app.</summary>
+    public static void PlaceOnVirtualScreen(IntPtr window)
+    {
+        if (window == IntPtr.Zero)
+        {
+            return;
+        }
+        int left = GetSystemMetrics(VirtualScreenLeft);
+        int top = GetSystemMetrics(VirtualScreenTop);
+        int width = Math.Max(1, GetSystemMetrics(VirtualScreenWidth));
+        int height = Math.Max(1, GetSystemMetrics(VirtualScreenHeight));
+        SetWindowPos(window, HwndTopmost, left, top, width, height, SwpShowWindow | SwpNoActivate);
+    }
+
+    /// <summary>Lets the mouse through, so an overlay that only draws a frame does not swallow clicks.</summary>
+    public static void MakeClickThrough(IntPtr window)
+    {
+        if (window == IntPtr.Zero)
+        {
+            return;
+        }
+        int style = GetWindowLong(window, GwlExStyle);
+        SetWindowLong(window, GwlExStyle, style | WsExTransparent | WsExLayered | WsExNoActivate);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct Point
     {
@@ -90,11 +126,140 @@ public static class Win32Input
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr window);
 
+    [DllImport("user32.dll")]
+    public static extern bool BringWindowToTop(IntPtr window);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr window);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int maximum);
+
+    [DllImport("user32.dll")]
+    public static extern int GetWindowTextLength(IntPtr window);
+
+    [DllImport("user32.dll")]
+    public static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool AttachThreadInput(uint attachTo, uint attachFrom, bool attach);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int GetWindowLong(IntPtr window, int index);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int SetWindowLong(IntPtr window, int index, int newValue);
+
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool UnregisterHotKey(IntPtr window, int id);
+
+    /// <summary>Restore, raise and focus a window; returns false when Windows refused the focus change.</summary>
+    public static bool ActivateWindow(IntPtr window)
+    {
+        if (window == IntPtr.Zero)
+        {
+            return false;
+        }
+        try
+        {
+            ShowWindow(window, IsIconic(window) ? SwRestore : SwShow);
+            uint targetThread = GetWindowThreadProcessId(window, out _);
+            uint thisThread = GetCurrentThreadId();
+            IntPtr foreground = GetForegroundWindow();
+            uint foregroundThread = foreground == IntPtr.Zero ? 0 : GetWindowThreadProcessId(foreground, out _);
+            bool attached = false;
+            if (foregroundThread != 0 && foregroundThread != thisThread)
+            {
+                // Windows only lets the foreground thread hand the focus over, so join it for the call.
+                attached = AttachThreadInput(thisThread, foregroundThread, true);
+            }
+            bool raised = SetForegroundWindow(window);
+            BringWindowToTop(window);
+            if (attached)
+            {
+                AttachThreadInput(thisThread, foregroundThread, false);
+            }
+            return raised;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Callback shape of <see cref="EnumWindows"/>.</summary>
+    public delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
+
+    /// <summary>Every visible top-level window that has a title, which is what the pickers show.</summary>
+    public static List<WindowEntry> ListWindows()
+    {
+        List<WindowEntry> entries = new List<WindowEntry>();
+        EnumWindows((window, _) =>
+        {
+            try
+            {
+                if (!IsWindowVisible(window))
+                {
+                    return true;
+                }
+                int length = GetWindowTextLength(window);
+                if (length <= 0)
+                {
+                    return true;
+                }
+                System.Text.StringBuilder builder = new System.Text.StringBuilder(length + 1);
+                if (GetWindowText(window, builder, builder.Capacity) <= 0)
+                {
+                    return true;
+                }
+                string title = builder.ToString();
+                if (title.Length == 0)
+                {
+                    return true;
+                }
+                GetWindowThreadProcessId(window, out uint processId);
+                string process = string.Empty;
+                try
+                {
+                    using System.Diagnostics.Process owner = System.Diagnostics.Process.GetProcessById((int)processId);
+                    process = owner.ProcessName;
+                }
+                catch (Exception)
+                {
+                    // A window whose process is already gone still shows a title; keep it without a name.
+                }
+                entries.Add(new WindowEntry(window, process, title));
+            }
+            catch (Exception)
+            {
+                // a window that vanished between the enumeration and the read
+            }
+            return true;
+        }, IntPtr.Zero);
+        entries.Sort((left, right) => string.Compare(left.Display, right.Display, StringComparison.OrdinalIgnoreCase));
+        return entries;
+    }
 
     /// <summary>Current cursor position in virtual screen coordinates.</summary>
     public static Point CursorPosition()
@@ -256,4 +421,26 @@ public static class Win32Input
     {
         return x.ToString(CultureInfo.InvariantCulture) + ", " + y.ToString(CultureInfo.InvariantCulture);
     }
+}
+
+/// <summary>One visible window: its handle, the process that owns it and the title the user sees.</summary>
+public sealed class WindowEntry
+{
+    public WindowEntry(IntPtr handle, string processName, string title)
+    {
+        Handle = handle;
+        ProcessName = processName;
+        Title = title;
+    }
+
+    public IntPtr Handle { get; }
+
+    public string ProcessName { get; }
+
+    public string Title { get; }
+
+    /// <summary>Text for the pickers: the program first, then the window title.</summary>
+    public string Display => ProcessName.Length > 0 ? ProcessName + " — " + Title : Title;
+
+    public override string ToString() => Display;
 }

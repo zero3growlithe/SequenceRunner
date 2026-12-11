@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,6 +56,15 @@ public sealed class ActionExecutor : IDisposable
                 await SendTelegramAsync(action, token).ConfigureAwait(false);
                 return "Telegram message sent";
 
+            case ActionKind.ActivateWindow:
+                return ActivateWindow(action);
+
+            case ActionKind.OpenTarget:
+                return OpenTarget(action);
+
+            case ActionKind.RunCommand:
+                return await RunCommandAsync(action, token).ConfigureAwait(false);
+
             case ActionKind.Notification:
                 string title = string.IsNullOrWhiteSpace(action.Title) ? AppInfo.ProductName : action.Title;
                 BalloonRequested?.Invoke(this, (title, action.Message));
@@ -62,6 +73,112 @@ public sealed class ActionExecutor : IDisposable
             default:
                 throw new InvalidOperationException("Unknown action kind: " + action.Kind);
         }
+    }
+
+    /// <summary>
+    /// Brings a window of the chosen program to the front, so the click and key actions that follow land in it.
+    /// The first window whose process — and title fragment, when given — matches is used.
+    /// </summary>
+    private static string ActivateWindow(ActionDefinition action)
+    {
+        string process = TriggerDefinition.ShortProcessName(action.TargetProcess);
+        if (process.Length == 0)
+        {
+            throw new InvalidOperationException("The step has no window to switch to.");
+        }
+        string title = (action.TargetTitle ?? string.Empty).Trim();
+        foreach (Win32Input.WindowEntry entry in Win32Input.ListWindows())
+        {
+            if (!string.Equals(entry.ProcessName, process, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (title.Length > 0 && entry.Title.IndexOf(title, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                continue;
+            }
+            Win32Input.ActivateWindow(entry.Handle);
+            // The next action usually clicks or types straight away, so give Windows a moment to move the focus.
+            Thread.Sleep(150);
+            return "Switched to " + process + " — " + entry.Title;
+        }
+        throw new InvalidOperationException(process + " has no open window right now.");
+    }
+
+    /// <summary>Opens a program, document, folder or shortcut the way a double click in Explorer would.</summary>
+    private static string OpenTarget(ActionDefinition action)
+    {
+        string target = Environment.ExpandEnvironmentVariables((action.Path ?? string.Empty).Trim().Trim('"'));
+        if (target.Length == 0)
+        {
+            throw new InvalidOperationException("The step has nothing to open.");
+        }
+        string name = Path.GetFileName(target.TrimEnd('\\', '/'));
+        if (name.Length == 0)
+        {
+            name = target;
+        }
+        if (target.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            // A script file is not executable by itself: hand it to PowerShell with the execution policy opened.
+            using Process? script = Process.Start(new ProcessStartInfo(
+                "powershell.exe",
+                "-NoProfile -ExecutionPolicy Bypass -File \"" + target + "\"")
+            {
+                UseShellExecute = true,
+            });
+            return "Started the script " + name;
+        }
+        ProcessStartInfo info = new ProcessStartInfo(target) { UseShellExecute = true };
+        if (!string.IsNullOrWhiteSpace(action.Arguments))
+        {
+            info.Arguments = action.Arguments;
+        }
+        using Process? started = Process.Start(info);
+        return "Opened " + name;
+    }
+
+    /// <summary>Runs a command through cmd.exe, optionally waiting for it and optionally without a console.</summary>
+    private async Task<string> RunCommandAsync(ActionDefinition action, CancellationToken token)
+    {
+        string command = (action.CommandLine ?? string.Empty).Trim();
+        if (command.Length == 0)
+        {
+            throw new InvalidOperationException("The step has no command to run.");
+        }
+        string folder = Environment.ExpandEnvironmentVariables((action.WorkingDirectory ?? string.Empty).Trim());
+        if (folder.Length == 0)
+        {
+            folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        }
+        ProcessStartInfo info = new ProcessStartInfo("cmd.exe", "/c " + command)
+        {
+            WorkingDirectory = folder,
+        };
+        if (action.HideWindow)
+        {
+            info.UseShellExecute = false;
+            info.CreateNoWindow = true;
+            info.WindowStyle = ProcessWindowStyle.Hidden;
+        }
+        else
+        {
+            info.UseShellExecute = true;
+        }
+        using Process process = Process.Start(info)
+            ?? throw new InvalidOperationException("cmd.exe could not be started.");
+        if (!action.WaitForExit)
+        {
+            return "Started: " + Shorten(command);
+        }
+        await process.WaitForExitAsync(token).ConfigureAwait(false);
+        return "Command finished with exit code " + process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + Shorten(command);
+    }
+
+    private static string Shorten(string text)
+    {
+        string oneLine = text.Replace("\r", " ").Replace("\n", " ").Trim();
+        return oneLine.Length > 60 ? oneLine.Substring(0, 60) + "…" : oneLine;
     }
 
     /// <summary>Sends a message through the bot configured in the settings, or the chat override of the step.</summary>

@@ -31,6 +31,9 @@ public sealed class TriggerWatcher
             case TriggerKind.ProcessClosed:
                 await WaitForProcessCloseAsync(trigger, report, token).ConfigureAwait(false);
                 return;
+            case TriggerKind.ProcessOpened:
+                await WaitForProcessOpenAsync(trigger, report, token).ConfigureAwait(false);
+                return;
             case TriggerKind.MetricThreshold:
                 await WaitForMetricAsync(trigger, report, token).ConfigureAwait(false);
                 return;
@@ -71,6 +74,32 @@ public sealed class TriggerWatcher
             if (!running)
             {
                 report(name + " closed");
+                return;
+            }
+        }
+    }
+
+    /// <summary>Fires when the program shows up; a program that is already running counts as opened.</summary>
+    private async Task WaitForProcessOpenAsync(TriggerDefinition trigger, Action<string> report, CancellationToken token)
+    {
+        string name = TriggerDefinition.ShortProcessName(trigger.ProcessName);
+        if (name.Length == 0)
+        {
+            throw new InvalidOperationException("The trigger has no process name to watch.");
+        }
+        string title = trigger.WindowTitleContains ?? string.Empty;
+        if (IsRunning(name, title))
+        {
+            report(name + " is already running");
+            return;
+        }
+        report("Waiting for " + name + " to start");
+        while (true)
+        {
+            await Task.Delay(ProcessPollMilliseconds, token).ConfigureAwait(false);
+            if (IsRunning(name, title))
+            {
+                report(name + " started");
                 return;
             }
         }

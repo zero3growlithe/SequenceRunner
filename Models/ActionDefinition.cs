@@ -23,6 +23,15 @@ public enum ActionKind
 
     /// <summary>Show a balloon in the notification area.</summary>
     Notification,
+
+    /// <summary>Bring a window of a running program to the front, so the next clicks land in it.</summary>
+    ActivateWindow,
+
+    /// <summary>Start a program, document, folder or shortcut the way Explorer would.</summary>
+    OpenTarget,
+
+    /// <summary>Run a command through cmd.exe.</summary>
+    RunCommand,
 }
 
 public enum MouseButton
@@ -70,6 +79,30 @@ public sealed class ActionDefinition
 
     public string TelegramChatId { get; set; } = string.Empty;
 
+    /// <summary>Process name of the window to activate, without the extension.</summary>
+    public string TargetProcess { get; set; } = string.Empty;
+
+    /// <summary>Optional part of the window title, so one document of a program can be chosen.</summary>
+    public string TargetTitle { get; set; } = string.Empty;
+
+    /// <summary>Program, document, folder or shortcut for the open action.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Command line arguments for <see cref="Path"/>.</summary>
+    public string Arguments { get; set; } = string.Empty;
+
+    /// <summary>Command passed to cmd.exe by the run-command action.</summary>
+    public string CommandLine { get; set; } = string.Empty;
+
+    /// <summary>Folder the command starts in; empty means the user's profile folder.</summary>
+    public string WorkingDirectory { get; set; } = string.Empty;
+
+    /// <summary>Run the command without a console window.</summary>
+    public bool HideWindow { get; set; }
+
+    /// <summary>Wait for the command to finish before the next step starts.</summary>
+    public bool WaitForExit { get; set; }
+
     public string Describe()
     {
         switch (Kind)
@@ -97,9 +130,27 @@ public sealed class ActionDefinition
                 return "Telegram: \"" + message + "\"";
             case ActionKind.Notification:
                 return "Notify: \"" + (string.IsNullOrWhiteSpace(Title) ? Message : Title) + "\"";
+            case ActionKind.ActivateWindow:
+                string window = string.IsNullOrWhiteSpace(TargetProcess) ? "a window" : TargetProcess.Trim();
+                string windowTitle = string.IsNullOrWhiteSpace(TargetTitle) ? string.Empty : " (title contains \"" + TargetTitle + "\")";
+                return "Switch to " + window + windowTitle;
+            case ActionKind.OpenTarget:
+                return "Open " + Shorten(Path, 60);
+            case ActionKind.RunCommand:
+                return "Run " + Shorten(CommandLine, 60);
             default:
                 return "Action";
         }
+    }
+
+    private static string Shorten(string text, int limit)
+    {
+        string oneLine = (text ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
+        if (oneLine.Length == 0)
+        {
+            return "nothing";
+        }
+        return oneLine.Length > limit ? oneLine.Substring(0, limit) + "…" : oneLine;
     }
 
     public static string ClickText(MouseButton button, int clickCount)

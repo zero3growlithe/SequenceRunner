@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace SequenceRunner.Models;
 
@@ -43,7 +44,7 @@ public sealed class SequenceStep
             {
                 return false;
             }
-            if (Trigger.Kind == TriggerKind.ProcessClosed)
+            if (Trigger.Kind is TriggerKind.ProcessClosed or TriggerKind.ProcessOpened)
             {
                 return !string.IsNullOrWhiteSpace(Trigger.ProcessName);
             }
@@ -60,6 +61,18 @@ public sealed class SequenceStep
         if (Action.Kind == ActionKind.KeyPress)
         {
             return !string.IsNullOrWhiteSpace(Action.Keys);
+        }
+        if (Action.Kind == ActionKind.ActivateWindow)
+        {
+            return !string.IsNullOrWhiteSpace(Action.TargetProcess);
+        }
+        if (Action.Kind == ActionKind.OpenTarget)
+        {
+            return !string.IsNullOrWhiteSpace(Action.Path);
+        }
+        if (Action.Kind == ActionKind.RunCommand)
+        {
+            return !string.IsNullOrWhiteSpace(Action.CommandLine);
         }
         return true;
     }
@@ -86,6 +99,14 @@ public sealed class SequenceDefinition
     public bool Loop { get; set; }
 
     public List<SequenceStep> Steps { get; set; } = new List<SequenceStep>();
+
+    /// <summary>True while this sequence is walking; several sequences can run at the same time.</summary>
+    [JsonIgnore]
+    public bool IsRunning { get; set; }
+
+    /// <summary>Label of the per-sequence button in the list.</summary>
+    [JsonIgnore]
+    public string RunLabel => IsRunning ? "Stop" : "Run";
 
     public string Summary
     {

@@ -79,19 +79,34 @@
                              Background="Transparent"
                              SelectionChanged="SequencesListBox_SelectionChanged"
                              MouseDoubleClick="SequencesListBox_MouseDoubleClick"
+                             KeyDown="SequencesListBox_KeyDown"
                              ToolTip="One saved automation per entry. Double-click to rename.">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Margin="2,4">
-                                    <TextBlock Text="{Binding Name}"
-                                               FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Summary}"
-                                               FontSize="11"
-                                               Margin="0,2,0,0"
-                                               Foreground="{StaticResource MutedTextBrush}"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                <Grid Margin="2,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Summary}"
+                                                   FontSize="11"
+                                                   Margin="0,2,0,0"
+                                                   Foreground="{StaticResource MutedTextBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Content="{Binding RunLabel}"
+                                            Click="RowRun_Click"
+                                            MinWidth="60"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Focusable="False"
+                                            ToolTip="Start or stop this sequence; several sequences can run at the same time" />
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -145,7 +160,21 @@
                             BorderBrush="{StaticResource OnBorderBrush}"
                             FontWeight="SemiBold"
                             Click="RunButton_Click"
-                            ToolTip="Walk the list: wait at every trigger, do every action" />
+                            ToolTip="Walk the selected sequence: wait at every trigger, do every action" />
+                    <Button DockPanel.Dock="Right"
+                            x:Name="RedoButton"
+                            Content="Redo"
+                            MinWidth="62"
+                            Margin="0,0,8,0"
+                            Click="Redo_Click"
+                            ToolTip="Redo the last undone change (Ctrl+Y)" />
+                    <Button DockPanel.Dock="Right"
+                            x:Name="UndoButton"
+                            Content="Undo"
+                            MinWidth="62"
+                            Margin="0,0,8,0"
+                            Click="Undo_Click"
+                            ToolTip="Undo the last step change (Ctrl+Z)" />
                 </DockPanel>
 
                 <WrapPanel Grid.Row="1" Margin="0,0,0,8">
@@ -191,6 +220,7 @@
                              AllowDrop="True"
                              SelectionChanged="StepsListBox_SelectionChanged"
                              MouseDoubleClick="StepsListBox_MouseDoubleClick"
+                             KeyDown="StepsListBox_KeyDown"
                              PreviewMouseLeftButtonDown="StepsListBox_PreviewMouseLeftButtonDown"
                              PreviewMouseMove="StepsListBox_PreviewMouseMove"
                              DragOver="StepsListBox_DragOver"

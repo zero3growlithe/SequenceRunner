@@ -12,6 +12,9 @@ public enum TriggerKind
     /// <summary>A process (and optionally a window of it) that was running is gone.</summary>
     ProcessClosed,
 
+    /// <summary>A process starts, or is already running when the wait begins.</summary>
+    ProcessOpened,
+
     /// <summary>A measured value stays below or above a threshold for a while.</summary>
     MetricThreshold,
 
@@ -103,6 +106,10 @@ public sealed class TriggerDefinition
                 string watched = string.IsNullOrWhiteSpace(ProcessName) ? "a process" : ShortProcessName(ProcessName);
                 string title = string.IsNullOrWhiteSpace(WindowTitleContains) ? string.Empty : " (title contains \"" + WindowTitleContains + "\")";
                 return "Wait until " + watched + title + " closes";
+            case TriggerKind.ProcessOpened:
+                string opened = string.IsNullOrWhiteSpace(ProcessName) ? "a process" : ShortProcessName(ProcessName);
+                string openedTitle = string.IsNullOrWhiteSpace(WindowTitleContains) ? string.Empty : " (title contains \"" + WindowTitleContains + "\")";
+                return "Wait until " + opened + openedTitle + " opens";
             case TriggerKind.MetricThreshold:
                 return "Wait until " + MetricText(Metric) + " stays " + (Direction == ThresholdDirection.Below ? "below " : "above ")
                     + Number(Threshold) + Unit(Metric) + " for " + Number(SustainedSeconds) + " s";
