@@ -53,8 +53,7 @@ public sealed class ActionExecutor : IDisposable
                 return "Paused " + seconds.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " s";
 
             case ActionKind.Telegram:
-                await SendTelegramAsync(action, token).ConfigureAwait(false);
-                return "Telegram message sent";
+                return await SendTelegramAsync(action, token).ConfigureAwait(false);
 
             case ActionKind.ActivateWindow:
                 return ActivateWindow(action);
@@ -213,8 +212,25 @@ public sealed class ActionExecutor : IDisposable
         return oneLine.Length > 60 ? oneLine.Substring(0, 60) + "…" : oneLine;
     }
 
+    /// <summary>
+    /// Sends the step's message and returns the line for the status bar: through the bot configured in the
+    /// settings (or the chat override of the step), or through the Telegram Desktop window of this PC.
+    /// </summary>
+    public async Task<string> SendTelegramAsync(ActionDefinition action, CancellationToken token)
+    {
+        string message = string.IsNullOrWhiteSpace(action.Message)
+            ? AppInfo.ProductName + ": sequence finished"
+            : action.Message;
+        if (action.TelegramTransport == TelegramTransport.Desktop)
+        {
+            return await SendTelegramDesktopAsync(action, message, token).ConfigureAwait(false);
+        }
+        await SendTelegramBotAsync(action, message, token).ConfigureAwait(false);
+        return "Telegram message sent";
+    }
+
     /// <summary>Sends a message through the bot configured in the settings, or the chat override of the step.</summary>
-    public async Task SendTelegramAsync(ActionDefinition action, CancellationToken token)
+    private async Task SendTelegramBotAsync(ActionDefinition action, string message, CancellationToken token)
     {
         AppSettings current = settings();
         string botToken = (current.TelegramBotToken ?? string.Empty).Trim();
@@ -229,7 +245,6 @@ public sealed class ActionExecutor : IDisposable
         {
             throw new InvalidOperationException("No Telegram chat id is configured for this step.");
         }
-        string message = string.IsNullOrWhiteSpace(action.Message) ? AppInfo.ProductName + ": sequence finished" : action.Message;
 
         using FormUrlEncodedContent body = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
         {
@@ -249,6 +264,155 @@ public sealed class ActionExecutor : IDisposable
             }
             throw new InvalidOperationException("Telegram refused the message ("
                 + (int)response.StatusCode + "): " + detail);
+        }
+    }
+
+    /// <summary>
+    /// Sends the message through the Telegram Desktop window of this PC, from the user's own account. Telegram is
+    /// started from the path in the settings when it is not running; the chat is opened with a tg:// link that
+    /// carries the text, and Enter sends it. Enter only goes in while Telegram owns the focus, so a wrong window
+    /// can leave the message unsent but can never type it somewhere else.
+    /// </summary>
+    private async Task<string> SendTelegramDesktopAsync(ActionDefinition action, string message, CancellationToken token)
+    {
+        string target = (action.TelegramDesktopChat ?? string.Empty).Trim();
+        if (target.Length == 0)
+        {
+            throw new InvalidOperationException("The step has no Telegram chat to write to: use @name or a phone number.");
+        }
+        string path = (settings().TelegramPath ?? string.Empty).Trim();
+        if (path.Length > 0)
+        {
+            path = Environment.ExpandEnvironmentVariables(path);
+            if (!File.Exists(path))
+            {
+                throw new InvalidOperationException("The Telegram program set in the settings is not there: " + path);
+            }
+        }
+        string processName = path.Length > 0 ? Path.GetFileNameWithoutExtension(path) : "Telegram";
+        bool wasRunning = TelegramWindow(processName) is not null;
+        string link = TelegramLink(target, message);
+
+        if (path.Length > 0)
+        {
+            // Handing the link to Telegram.exe works both ways: it starts the program, and it passes the link on
+            // to the copy that is already running.
+            Process.Start(new ProcessStartInfo(path, "\"" + link + "\"") { UseShellExecute = true });
+        }
+        else
+        {
+            // Telegram registers the tg:// protocol, so Windows passes the link to whatever handles it.
+            Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
+        }
+
+        WindowEntry? window = await WaitForTelegramWindowAsync(processName, TimeSpan.FromSeconds(20), token).ConfigureAwait(false);
+        if (window is null)
+        {
+            throw new InvalidOperationException("Telegram did not open a window. Set the path to Telegram.exe in the settings.");
+        }
+        // The window comes before the chat: a program that was just started also has to finish loading.
+        Win32Input.ActivateWindow(window.Handle);
+        await Task.Delay(wasRunning ? 1500 : 4000, token).ConfigureAwait(false);
+
+        // Twice, in case the text lands in the box a moment after the first one: Enter in an empty box sends nothing.
+        for (int press = 0; press < 2; press++)
+        {
+            if (!TelegramHasFocus(processName))
+            {
+                Win32Input.ActivateWindow(window.Handle);
+                await Task.Delay(600, token).ConfigureAwait(false);
+            }
+            if (!TelegramHasFocus(processName))
+            {
+                throw new InvalidOperationException("The message is in Telegram, but Enter was not pressed: Telegram does not have the focus.");
+            }
+            Win32Input.SendKeyCombination("Enter", 1);
+            await Task.Delay(1200, token).ConfigureAwait(false);
+        }
+        return "Telegram message sent from the Telegram window";
+    }
+
+    /// <summary>
+    /// The tg:// link that opens a chat with the text already in the input box; Telegram Desktop reads the same
+    /// link as t.me does. A name picks the chat by @username, a phone number by its digits.
+    /// </summary>
+    private static string TelegramLink(string target, string message)
+    {
+        string digits = string.Empty;
+        bool looksLikePhone = true;
+        foreach (char character in target)
+        {
+            if (char.IsDigit(character))
+            {
+                digits += character;
+            }
+            else if (character != '+' && character != ' ' && character != '-' && character != '(' && character != ')')
+            {
+                looksLikePhone = false;
+            }
+        }
+        string text = Uri.EscapeDataString(message);
+        if (looksLikePhone && digits.Length >= 5)
+        {
+            return "tg://resolve?phone=" + digits + "&text=" + text;
+        }
+        return "tg://resolve?domain=" + Uri.EscapeDataString(target.TrimStart('@')) + "&text=" + text;
+    }
+
+    private static async Task<WindowEntry?> WaitForTelegramWindowAsync(string processName, TimeSpan patience, CancellationToken token)
+    {
+        DateTime deadline = DateTime.UtcNow + patience;
+        while (true)
+        {
+            WindowEntry? window = TelegramWindow(processName);
+            if (window is not null)
+            {
+                return window;
+            }
+            if (DateTime.UtcNow >= deadline)
+            {
+                return null;
+            }
+            await Task.Delay(250, token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The main Telegram window: the titled one, preferring the window that is called Telegram itself.</summary>
+    private static WindowEntry? TelegramWindow(string processName)
+    {
+        WindowEntry? first = null;
+        foreach (WindowEntry entry in Win32Input.ListWindows())
+        {
+            if (!string.Equals(entry.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (string.Equals(entry.Title, "Telegram", StringComparison.OrdinalIgnoreCase))
+            {
+                return entry;
+            }
+            first ??= entry;
+        }
+        return first;
+    }
+
+    /// <summary>True while the window in front belongs to Telegram, so Enter cannot land in another program.</summary>
+    private static bool TelegramHasFocus(string processName)
+    {
+        IntPtr foreground = Win32Input.GetForegroundWindow();
+        if (foreground == IntPtr.Zero)
+        {
+            return false;
+        }
+        Win32Input.GetWindowThreadProcessId(foreground, out uint processId);
+        try
+        {
+            using Process owner = Process.GetProcessById((int)processId);
+            return string.Equals(owner.ProcessName, processName, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 

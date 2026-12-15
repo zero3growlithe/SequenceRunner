@@ -46,6 +46,19 @@ public enum MouseButton
     Middle,
 }
 
+/// <summary>How the Telegram action gets the message out of this PC.</summary>
+public enum TelegramTransport
+{
+    /// <summary>Through the bot API with the token from the settings; nothing has to be running.</summary>
+    Bot,
+
+    /// <summary>
+    /// Through the Telegram Desktop window of this PC, from the user's own account: Telegram is started from the
+    /// path in the settings when it is not running.
+    /// </summary>
+    Desktop,
+}
+
 /// <summary>One step's work. Only the fields of <see cref="Kind"/> matter; the rest keep their defaults.</summary>
 public sealed class ActionDefinition
 {
@@ -81,6 +94,11 @@ public sealed class ActionDefinition
     public bool UseSettingsChat { get; set; } = true;
 
     public string TelegramChatId { get; set; } = string.Empty;
+
+    public TelegramTransport TelegramTransport { get; set; } = TelegramTransport.Bot;
+
+    /// <summary>Chat of the Telegram Desktop transport: "@username" or a phone number.</summary>
+    public string TelegramDesktopChat { get; set; } = string.Empty;
 
     /// <summary>Process name of the window to activate, without the extension.</summary>
     public string TargetProcess { get; set; } = string.Empty;
@@ -142,7 +160,7 @@ public sealed class ActionDefinition
                 {
                     message = message.Substring(0, 40) + "…";
                 }
-                return "Telegram: \"" + message + "\"";
+                return (TelegramTransport == TelegramTransport.Desktop ? "Telegram Desktop: \"" : "Telegram: \"") + message + "\"";
             case ActionKind.Notification:
                 return "Notify: \"" + (string.IsNullOrWhiteSpace(Title) ? Message : Title) + "\"";
             case ActionKind.ActivateWindow:

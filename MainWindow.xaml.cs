@@ -872,6 +872,8 @@ public partial class MainWindow : Window
             {
                 Kind = step.Trigger.Kind,
                 DelaySeconds = step.Trigger.DelaySeconds,
+                ClockTime = step.Trigger.ClockTime,
+                SkipIfPassedToday = step.Trigger.SkipIfPassedToday,
                 ProcessName = step.Trigger.ProcessName,
                 WindowTitleContains = step.Trigger.WindowTitleContains,
                 Metric = step.Trigger.Metric,
@@ -907,6 +909,8 @@ public partial class MainWindow : Window
                 Title = step.Action.Title,
                 UseSettingsChat = step.Action.UseSettingsChat,
                 TelegramChatId = step.Action.TelegramChatId,
+                TelegramTransport = step.Action.TelegramTransport,
+                TelegramDesktopChat = step.Action.TelegramDesktopChat,
                 TargetProcess = step.Action.TargetProcess,
                 TargetTitle = step.Action.TargetTitle,
                 Path = step.Action.Path,

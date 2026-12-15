@@ -53,6 +53,10 @@ public sealed class SequenceStep
             {
                 return Trigger.Region.Width > 0 && Trigger.Region.Height > 0;
             }
+            if (Trigger.Kind == TriggerKind.ClockTime)
+            {
+                return TriggerDefinition.ParseClockTime(Trigger.ClockTime) >= 0;
+            }
             return true;
         }
         if (Action is null)

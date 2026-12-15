@@ -181,7 +181,7 @@
                     <Button Content="+ Wait"
                             Click="AddTrigger_Click"
                             Margin="0,0,6,6"
-                            ToolTip="Add a trigger step: a delay, a closing window, a usage threshold or a screen region change" />
+                            ToolTip="Add a trigger step: a delay, a time of day, a closing window, a usage threshold or a screen region change" />
                     <Button Content="+ Action"
                             Click="AddAction_Click"
                             Margin="0,0,6,6"

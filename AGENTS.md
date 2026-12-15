@@ -46,6 +46,17 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
   sequence file stays self-contained and portable. Keep it that way (no sidecar images, no extra folders):
   `MainWindow.Clone` copies every action field, and a new field that is not copied silently disappears the
   first time a step is edited, duplicated or undone.
+* **The clock wait is local wall-clock time, one fixed target.** `TriggerWatcher.WaitForClockTimeAsync` works
+  out the next `DateTime.Now.Date + HH:mm` once and then only re-reads the clock, so a PC that slept through
+  the moment carries on right after waking (a recomputed "minutes from now" would slip to the next day) and a
+  clock change is seen on the next look. `SkipIfPassedToday` is the "already passed" branch, evaluated once
+  before the loop.
+* **A Telegram step picks its transport.** `TelegramTransport.Bot` is the default (pure HTTP to
+  `api.telegram.org`, no app needed) and `TelegramTransport.Desktop` drives the Telegram Desktop window:
+  start `AppSettings.TelegramPath` when it is not running, hand it a `tg://resolve?domain=…&text=…` (or
+  `phone=`) link so the chat opens with the message in the box, then Enter. The Enter keystroke is only sent
+  after `GetForegroundWindow` belongs to the Telegram process — never send input to whatever window happens to
+  be in front.
 * **Screen matching is grey-value mean absolute difference** (`Services/ImageTemplate.cs`): a sparse seed pass,
   a coarse pass on every second/third pixel with early exit, then a full-resolution refinement around the
   candidates. Keep the early exit — without it a 4K screen takes seconds per look.
@@ -55,8 +66,8 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
 * `Models/` — plain data: `SequenceModels` (sequence, step, row), `TriggerDefinition`, `ActionDefinition`,
   `AppSettings`, `HotkeyDefinition`. Serialised with `System.Text.Json` and enum names as strings, so
   renaming an enum member breaks existing files.
-* `Services/` — `SequenceEngine` (walks the steps), `TriggerWatcher` (all four trigger kinds),
-  `MetricsSampler` (PerformanceCounter with optional categories), `ScreenRegionSampler`, `ActionExecutor`
+* `Services/` — `SequenceEngine` (walks the steps), `TriggerWatcher` (every trigger kind, including the
+  wall-clock `ClockTime` wait), `MetricsSampler` (PerformanceCounter with optional categories), `ScreenRegionSampler`, `ActionExecutor`
   (SendInput, key chords, text, Telegram), `HotkeyService`, `CaptureBus`, `StorageService`,
   `SingleInstanceGuard`, `StartupRegistration` (Run key), `AppIcon` (drawn at run time), `AppInfo`.
 * `Controls/HotkeyTextBox.cs` — read-only capture box used by the settings and by the key-press action.

@@ -111,6 +111,10 @@ public partial class StepEditorWindow : Window
         ActionDefinition action = step.Action ?? new ActionDefinition();
 
         TriggerDelayTextBox.Text = Text(trigger.DelaySeconds);
+        ClockTimeTextBox.Text = TriggerDefinition.ParseClockTime(trigger.ClockTime) >= 0
+            ? TriggerDefinition.ClockText(TriggerDefinition.ParseClockTime(trigger.ClockTime))
+            : trigger.ClockTime;
+        ClockSkipPassedCheckBox.IsChecked = trigger.SkipIfPassedToday;
         ProcessComboBox.Text = trigger.ProcessName;
         WindowTitleTextBox.Text = trigger.WindowTitleContains;
         ThresholdTextBox.Text = Text(trigger.Threshold);
@@ -143,6 +147,13 @@ public partial class StepEditorWindow : Window
         TelegramMessageTextBox.Text = action.Message;
         UseSettingsChatCheckBox.IsChecked = action.UseSettingsChat;
         TelegramChatOverrideTextBox.Text = action.TelegramChatId;
+        TelegramTransportComboBox.ItemsSource = new[]
+        {
+            "Telegram bot (token and chat id from the settings)",
+            "Telegram Desktop on this PC (my own account)",
+        };
+        TelegramTransportComboBox.SelectedIndex = action.TelegramTransport == TelegramTransport.Desktop ? 1 : 0;
+        TelegramDesktopChatTextBox.Text = action.TelegramDesktopChat;
         NotifyTitleTextBox.Text = action.Title;
         NotifyMessageTextBox.Text = action.Message;
         templateImage = action.TemplateImage;
@@ -206,6 +217,7 @@ public partial class StepEditorWindow : Window
         if (GroupIsTrigger)
         {
             options.Add(KindOption.ForTrigger(TriggerKind.TimeDelay, "Wait a number of seconds"));
+            options.Add(KindOption.ForTrigger(TriggerKind.ClockTime, "Wait until a time of day"));
             options.Add(KindOption.ForTrigger(TriggerKind.ProcessClosed, "Wait until a program closes"));
             options.Add(KindOption.ForTrigger(TriggerKind.ProcessOpened, "Wait until a program opens"));
             options.Add(KindOption.ForTrigger(TriggerKind.MetricThreshold, "Wait until a usage value crosses a threshold"));
@@ -260,6 +272,7 @@ public partial class StepEditorWindow : Window
         ActionKind actionKind = CurrentAction;
 
         SetVisible(TriggerDelayPanel, trigger && triggerKind == TriggerKind.TimeDelay);
+        SetVisible(TriggerClockPanel, trigger && triggerKind == TriggerKind.ClockTime);
         SetVisible(TriggerProcessPanel, trigger && triggerKind is TriggerKind.ProcessClosed or TriggerKind.ProcessOpened);
         SetVisible(TriggerMetricPanel, trigger && triggerKind == TriggerKind.MetricThreshold);
         SetVisible(TriggerRegionPanel, trigger && triggerKind == TriggerKind.ScreenRegionChange);
@@ -275,6 +288,8 @@ public partial class StepEditorWindow : Window
         SetVisible(ActionNotifyPanel, !trigger && actionKind == ActionKind.Notification);
 
         TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
+        UpdateTelegramTransport();
+        UpdateClockHint();
         ThresholdLabel.Text = "Threshold ("
             + TriggerDefinition.Unit((MonitorMetric)Math.Max(0, MetricComboBox.SelectedIndex)).Trim() + ")";
         MessageTextBlock.Text = string.Empty;
@@ -302,7 +317,7 @@ public partial class StepEditorWindow : Window
             : "Press " + shortcut + " anywhere for the first corner, then again for the opposite corner.";
         ClickHint.Text = "Press " + shortcut + " anywhere with the cursor where the click belongs; the window comes back by itself.";
         KeyHint.Text = "Click the box, then press the combination. Backspace clears it.";
-        TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings.";
+        UpdateTelegramTransport();
         UpdateProcessHint();
         UpdateWindowHint();
         PickClickButton.Content = "Pick with " + shortcut;
@@ -604,6 +619,80 @@ public partial class StepEditorWindow : Window
         TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
     }
 
+    private void TelegramTransport_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TelegramHint is null)
+        {
+            return;
+        }
+        UpdateTelegramTransport();
+    }
+
+    /// <summary>Shows the chat box that belongs to the chosen transport and says what it needs.</summary>
+    private void UpdateTelegramTransport()
+    {
+        if (TelegramHint is null)
+        {
+            return;
+        }
+        bool desktop = TelegramTransportComboBox.SelectedIndex == 1;
+        SetVisible(TelegramBotPanel, !desktop);
+        SetVisible(TelegramDesktopPanel, desktop);
+        if (!desktop)
+        {
+            TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings. No Telegram program has to be running.";
+            return;
+        }
+        string path = (App.Settings.TelegramPath ?? string.Empty).Trim();
+        TelegramHint.Text = path.Length == 0
+            ? "Sends from your own account: Telegram is opened through a tg:// link that carries the text, comes to the front and Enter sends it. No path to Telegram.exe is set in the settings yet, so this relies on the program Windows has for tg:// links; public @usernames and phone contacts work, private groups have no link."
+            : "Sends from your own account: Telegram is started from " + path + " when it is closed, the chat is opened with the text in the box, Telegram comes to the front and Enter sends it. Public @usernames and phone contacts work; private groups have no link.";
+    }
+
+    private void ClockTime_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ClockHint is null)
+        {
+            return;
+        }
+        UpdateClockHint();
+    }
+
+    private void ClockSkipPassed_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateClockHint();
+    }
+
+    /// <summary>Says when the typed time comes around next, so a typo shows up straight away.</summary>
+    private void UpdateClockHint()
+    {
+        if (ClockHint is null)
+        {
+            return;
+        }
+        int minutes = TriggerDefinition.ParseClockTime(ClockTimeTextBox.Text);
+        if (minutes < 0)
+        {
+            ClockHint.Text = "Write the time on the 24-hour clock, for example 20:30 or 08:15.";
+            return;
+        }
+        string label = TriggerDefinition.ClockText(minutes);
+        DateTime now = DateTime.Now;
+        DateTime target = now.Date.AddMinutes(minutes);
+        if (target <= now)
+        {
+            if (ClockSkipPassedCheckBox.IsChecked == true)
+            {
+                ClockHint.Text = label + " has already passed today, so the sequence carries on straight away and the next step runs now.";
+                return;
+            }
+            target = target.AddDays(1);
+        }
+        string day = target.Date == now.Date ? "today" : "tomorrow";
+        ClockHint.Text = "Next " + label + " is " + day + ", " + TriggerDefinition.DurationText((target - now).TotalSeconds)
+            + " from now. The wait holds across midnight, and a PC that slept through the time carries on right after waking.";
+    }
+
     // ── Saving ──────────────────────────────────────────────────────────────
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
@@ -640,6 +729,8 @@ public partial class StepEditorWindow : Window
             {
                 Kind = CurrentTrigger,
                 DelaySeconds = Number(TriggerDelayTextBox, "Seconds to wait", 0, 86400 * 30),
+                ClockTime = ClockTextFromField(),
+                SkipIfPassedToday = ClockSkipPassedCheckBox.IsChecked == true,
                 ProcessName = TriggerDefinition.ShortProcessName(ProcessComboBox.Text ?? string.Empty),
                 WindowTitleContains = WindowTitleTextBox.Text.Trim(),
                 Metric = (MonitorMetric)Math.Max(0, MetricComboBox.SelectedIndex),
@@ -680,6 +771,8 @@ public partial class StepEditorWindow : Window
             Title = NotifyTitleTextBox.Text.Trim(),
             UseSettingsChat = UseSettingsChatCheckBox.IsChecked == true,
             TelegramChatId = TelegramChatOverrideTextBox.Text.Trim(),
+            TelegramTransport = TelegramTransportComboBox.SelectedIndex == 1 ? TelegramTransport.Desktop : TelegramTransport.Bot,
+            TelegramDesktopChat = TelegramDesktopChatTextBox.Text.Trim(),
             Path = OpenPathTextBox.Text.Trim(),
             Arguments = OpenArgumentsTextBox.Text.Trim(),
             CommandLine = CommandLineTextBox.Text.Trim(),
@@ -730,6 +823,10 @@ public partial class StepEditorWindow : Window
             {
                 return "The region needs a width and a height of at least two pixels.";
             }
+            if (trigger.Kind == TriggerKind.ClockTime && TriggerDefinition.ParseClockTime(trigger.ClockTime) < 0)
+            {
+                return "Write the time on the 24-hour clock, for example 20:30.";
+            }
             return string.Empty;
         }
 
@@ -756,6 +853,14 @@ public partial class StepEditorWindow : Window
         }
         if (action.Kind == ActionKind.Telegram)
         {
+            if (action.TelegramTransport == TelegramTransport.Desktop)
+            {
+                if (action.TelegramDesktopChat.Length == 0)
+                {
+                    return "Type the chat to write to: an @username or a phone number.";
+                }
+                return string.Empty;
+            }
             if (App.Settings.TelegramBotToken.Trim().Length == 0)
             {
                 return "Add a Telegram bot token in the Settings window first.";
@@ -771,6 +876,14 @@ public partial class StepEditorWindow : Window
             return "Type the text this step should write.";
         }
         return string.Empty;
+    }
+
+    /// <summary>The typed time as "20:30"; anything that is not a time is kept as typed so the check can complain.</summary>
+    private string ClockTextFromField()
+    {
+        string typed = (ClockTimeTextBox.Text ?? string.Empty).Trim();
+        int minutes = TriggerDefinition.ParseClockTime(typed);
+        return minutes >= 0 ? TriggerDefinition.ClockText(minutes) : typed;
     }
 
     private static double Number(TextBox box, string label, double minimum, double maximum)

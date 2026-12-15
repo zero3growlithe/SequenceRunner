@@ -28,6 +28,9 @@ public sealed class TriggerWatcher
                     await DelayReporting(seconds, "Waiting " + Format(seconds) + " s", report, token).ConfigureAwait(false);
                 }
                 return;
+            case TriggerKind.ClockTime:
+                await WaitForClockTimeAsync(trigger, report, token).ConfigureAwait(false);
+                return;
             case TriggerKind.ProcessClosed:
                 await WaitForProcessCloseAsync(trigger, report, token).ConfigureAwait(false);
                 return;
@@ -42,6 +45,45 @@ public sealed class TriggerWatcher
                 return;
             default:
                 throw new InvalidOperationException("Unknown trigger kind: " + trigger.Kind);
+        }
+    }
+
+    /// <summary>
+    /// Holds the sequence until the wall clock reaches a chosen time of day. The target is one fixed moment, so a
+    /// PC that sleeps through it carries on right after waking instead of waiting for the next day, and a clock
+    /// change is picked up on the next look instead of leaving a stale timer behind.
+    /// </summary>
+    private async Task WaitForClockTimeAsync(TriggerDefinition trigger, Action<string> report, CancellationToken token)
+    {
+        int minutes = TriggerDefinition.ParseClockTime(trigger.ClockTime);
+        if (minutes < 0)
+        {
+            throw new InvalidOperationException("\"" + (trigger.ClockTime ?? string.Empty).Trim()
+                + "\" is not a time of day; write it on the 24-hour clock, for example 20:30.");
+        }
+        string label = TriggerDefinition.ClockText(minutes);
+        DateTime now = DateTime.Now;
+        DateTime target = now.Date.AddMinutes(minutes);
+        if (target <= now)
+        {
+            if (trigger.SkipIfPassedToday)
+            {
+                report(label + " has already passed today");
+                return;
+            }
+            target = target.AddDays(1);
+        }
+
+        while (true)
+        {
+            double remaining = (target - DateTime.Now).TotalSeconds;
+            if (remaining <= 0)
+            {
+                report("It is " + label);
+                return;
+            }
+            report("Waiting until " + label + " — " + TriggerDefinition.DurationText(remaining) + " left");
+            await Task.Delay(remaining > 2 ? 1000 : 250, token).ConfigureAwait(false);
         }
     }
 
