@@ -29,6 +29,15 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
 * **`SequenceDefinition` raises `PropertyChanged`** for `IsRunning`, `RunLabel`, `Name` and `Summary`, so the
   row Run/Stop button and the summary line follow the model. Do not rebuild `SequencesListBox.ItemsSource`
   to refresh state — rebuilds are only for adding, renaming and deleting sequences.
+* **Live step progress lives on the sequence, not in the status bar.** `SequenceEngine.Reported` is routed by
+  `MainWindow.ShowSequenceStatus` into `SequenceDefinition.Status`, which the row shows in a fold-out under
+  the sequence; `ShowsStatus` is `IsRunning && IsStatusOpen` so the arrow and the box exist only for a running
+  sequence (never an open box that cannot be closed). `MainWindow.ReportStatus` is for events only — the last
+  sequence started, stopped or ended — and must not be fed per-step text again.
+* **The Sequences panel width is a splitter, not a fixed column.** `SequencesColumn` keeps a pixel width,
+  `AppSettings.SequencesPanelWidth` stores it on `DragCompleted`, and `RestoreSequencesWidth` clamps it against
+  the window size on `Loaded` (a width saved on a wide monitor must not squeeze the steps list off a small
+  one).
 * **The tray balloon is a one-time hint.** `AppSettings.TrayHintShown` is persisted and `SettingsWindow`
   clears it when "close to tray" is switched off and on again; never show it unconditionally in
   `HideToTray`.

@@ -56,6 +56,47 @@ public partial class MainWindow : Window
 
         ApplyWindowOptions();
         ReloadSequences();
+
+        // The Sequences panel width is remembered once the window has a size to clamp it against.
+        Loaded += (_, _) => RestoreSequencesWidth();
+    }
+
+    /// <summary>Applies the panel width dragged last time, kept inside what this window can spare.</summary>
+    private void RestoreSequencesWidth()
+    {
+        double saved = App.Settings.SequencesPanelWidth;
+        double room = ActualWidth - 560;
+        if (saved <= 0 || room < 190)
+        {
+            return;
+        }
+        SequencesColumn.Width = new GridLength(Math.Min(Math.Max(190, saved), room));
+    }
+
+    /// <summary>Remembers the width of the Sequences panel when a drag ends, so the next start opens it the same.</summary>
+    private void SequencesSplitter_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (!SequencesColumn.Width.IsAbsolute)
+        {
+            return;
+        }
+        double width = Math.Round(SequencesColumn.Width.Value);
+        if (width <= 0 || width == App.Settings.SequencesPanelWidth)
+        {
+            return;
+        }
+        App.Settings.SequencesPanelWidth = width;
+        StorageService.SaveSettings(App.Settings);
+    }
+
+    /// <summary>Opens or folds away the live status of one sequence under its row.</summary>
+    private void SequenceStatusToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not SequenceDefinition sequence)
+        {
+            return;
+        }
+        sequence.IsStatusOpen = !sequence.IsStatusOpen;
     }
 
     // ── Loading and saving ──────────────────────────────────────────────────
@@ -66,12 +107,27 @@ public partial class MainWindow : Window
         string path = App.SequencesPath;
         string keepId = SelectedSequence?.Id ?? App.Settings.LastSequenceId;
 
+        // A reload replaces the objects, so the live status of the runs that are still walking is carried over.
+        Dictionary<string, (string Status, bool Open)> liveStatus = new Dictionary<string, (string Status, bool Open)>();
+        foreach (SequenceDefinition sequence in sequences)
+        {
+            if (runs.ContainsKey(sequence.Id))
+            {
+                liveStatus[sequence.Id] = (sequence.Status, sequence.IsStatusOpen);
+            }
+        }
+
         collection = StorageService.LoadSequences(path);
         sequences.Clear();
         foreach (SequenceDefinition sequence in collection.Sequences)
         {
             // A reload replaces the objects; the runs of this session keep going under the same ids.
             sequence.IsRunning = runs.ContainsKey(sequence.Id);
+            if (liveStatus.TryGetValue(sequence.Id, out (string Status, bool Open) carried))
+            {
+                sequence.Status = carried.Status;
+                sequence.IsStatusOpen = carried.Open;
+            }
             sequences.Add(sequence);
         }
 
@@ -199,7 +255,10 @@ public partial class MainWindow : Window
         allowClose = true;
     }
 
-    /// <summary>Thread-safe status line; safe to call before the window is shown.</summary>
+    /// <summary>
+    /// Thread-safe status line; safe to call before the window is shown. It carries the last thing that happened
+    /// (a sequence started, stopped or ended, or an edit), not the step a run is on.
+    /// </summary>
     public void ReportStatus(string text)
     {
         if (!Dispatcher.CheckAccess())
@@ -208,6 +267,17 @@ public partial class MainWindow : Window
             return;
         }
         StatusTextBlock.Text = text;
+    }
+
+    /// <summary>Puts the live step of a run into that sequence's own fold-out; called from a worker thread.</summary>
+    private void ShowSequenceStatus(SequenceDefinition sequence, string text)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowSequenceStatus(sequence, text)));
+            return;
+        }
+        sequence.Status = text;
     }
 
     // ── Window lifetime ─────────────────────────────────────────────────────
@@ -841,6 +911,7 @@ public partial class MainWindow : Window
         }
         CancellationTokenSource cancellation = new CancellationTokenSource();
         runs[sequence.Id] = cancellation;
+        sequence.Status = "Starting…";
         sequence.IsRunning = true;
         ReportStatus("Started " + sequence.Name + ".");
         UpdateButtons();
@@ -872,12 +943,15 @@ public partial class MainWindow : Window
     private async void RunAsync(SequenceDefinition sequence, CancellationTokenSource cancellation)
     {
         SequenceEngine engine = new SequenceEngine(App.Executor);
-        engine.Reported += (_, report) => ReportStatus(sequence.Name + ": " + report.Text);
+        // The step a run is on belongs to that sequence's own fold-out; the bottom line only says which sequence
+        // was started, stopped or ended last.
+        engine.Reported += (_, report) => ShowSequenceStatus(sequence, report.Text);
         App.Executor.BalloonRequested += OnBalloonRequested;
         try
         {
             // Off the UI thread: the first metric sample builds performance counters, which is slow.
             await Task.Run(() => engine.RunAsync(sequence, cancellation.Token), cancellation.Token);
+            ReportStatus(sequence.Name + " ended.");
         }
         catch (OperationCanceledException)
         {

@@ -68,6 +68,12 @@ sequence. The **tray menu lists every sequence**: right-click the tray icon and 
 without opening the window. A sequence that is already walking is left alone (it shows a tick) and the menu
 also carries **Stop every running sequence**.
 
+A sequence that is running is **highlighted** in the list and grows a small **arrow on its left**: click it to
+fold out what that run is doing right now (the step it is on, and how long a wait still has to go). Click it
+again to fold the box away. The line at the bottom of the window only tells what happened last — which sequence
+was started, stopped or ended. The divider between the sequence list and the steps can be **dragged** to make
+the Sequences panel wider or narrower; the width is remembered for the next start.
+
 **Delete** removes the selected step, or the selected sequence after asking. **Ctrl+Z** and **Ctrl+Y** undo
 and redo adding, removing, editing and moving steps (Ctrl+Shift+Z is a second redo); inside a text box those
 keys keep their usual meaning.

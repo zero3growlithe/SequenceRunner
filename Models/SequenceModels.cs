@@ -114,6 +114,10 @@ public sealed class SequenceDefinition : INotifyPropertyChanged
 
     private bool isRunning;
 
+    private bool isStatusOpen;
+
+    private string status = string.Empty;
+
     /// <summary>True while this sequence is walking; several sequences can run at the same time.</summary>
     [JsonIgnore]
     public bool IsRunning
@@ -128,8 +132,50 @@ public sealed class SequenceDefinition : INotifyPropertyChanged
             isRunning = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRunning)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RunLabel)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsStatus)));
         }
     }
+
+    /// <summary>What the current (or last) run is doing, shown in the fold-out of this row while it runs.</summary>
+    [JsonIgnore]
+    public string Status
+    {
+        get => status;
+        set
+        {
+            string text = value ?? string.Empty;
+            if (status == text)
+            {
+                return;
+            }
+            status = text;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
+        }
+    }
+
+    /// <summary>Whether the fold-out with the step the run is on is open for this row.</summary>
+    [JsonIgnore]
+    public bool IsStatusOpen
+    {
+        get => isStatusOpen;
+        set
+        {
+            if (isStatusOpen == value)
+            {
+                return;
+            }
+            isStatusOpen = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsStatusOpen)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsStatus)));
+        }
+    }
+
+    /// <summary>
+    /// The arrow and the fold-out belong to a running sequence only: both appear when the sequence starts and
+    /// fold away again when it stops, so no row is left with an open box that cannot be closed.
+    /// </summary>
+    [JsonIgnore]
+    public bool ShowsStatus => isRunning && isStatusOpen;
 
     /// <summary>Label of the per-sequence button in the list.</summary>
     [JsonIgnore]

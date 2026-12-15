@@ -14,6 +14,10 @@
     <SolidColorBrush x:Key="HoverOutlineBrush" Color="#4C9AFF" />
     <SolidColorBrush x:Key="SelectedBrush" Color="#273142" />
 
+    <!-- A sequence that is walking: a green-tinted surface and edge, so the running rows stand out. -->
+    <SolidColorBrush x:Key="RunningBrush" Color="#1F3529" />
+    <SolidColorBrush x:Key="RunningBorderBrush" Color="#2E7D53" />
+
     <Style x:Key="BaseButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="Background" Value="{StaticResource SurfaceAltBrush}" />
