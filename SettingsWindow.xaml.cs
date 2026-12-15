@@ -37,7 +37,6 @@ public partial class SettingsWindow : Window
         ToggleRunHotkeyBox.Hotkey = draft.ToggleRunHotkey.Clone();
         BotTokenTextBox.Text = draft.TelegramBotToken;
         ChatIdTextBox.Text = draft.TelegramChatId;
-        TelegramPathTextBox.Text = draft.TelegramPath;
         ConfigPathTextBox.Text = draft.ConfigFilePath;
 
         DefaultPathTextBlock.Text = "Default: " + StorageService.DefaultSequencesPath;
@@ -103,37 +102,6 @@ public partial class SettingsWindow : Window
     {
         ConfigPathTextBox.Text = string.Empty;
         MessageTextBlock.Text = string.Empty;
-    }
-
-    private void BrowseTelegram_Click(object sender, RoutedEventArgs e)
-    {
-        Microsoft.Win32.OpenFileDialog dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Where is Telegram?",
-            Filter = "Programs (*.exe)|*.exe|All files (*.*)|*.*",
-            CheckFileExists = true,
-        };
-        string current = (TelegramPathTextBox.Text ?? string.Empty).Trim();
-        if (current.Length > 0)
-        {
-            try
-            {
-                string? folder = Path.GetDirectoryName(Environment.ExpandEnvironmentVariables(current));
-                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                {
-                    dialog.InitialDirectory = folder;
-                }
-            }
-            catch (Exception)
-            {
-                // an unparsable path just means the dialog opens on the last used folder
-            }
-        }
-        if (dialog.ShowDialog(this) == true)
-        {
-            TelegramPathTextBox.Text = dialog.FileName;
-            MessageTextBlock.Text = string.Empty;
-        }
     }
 
     private async void TestTelegram_Click(object sender, RoutedEventArgs e)
@@ -219,7 +187,6 @@ public partial class SettingsWindow : Window
         draft.ToggleRunHotkey = toggle.Clone();
         draft.TelegramBotToken = (BotTokenTextBox.Text ?? string.Empty).Trim();
         draft.TelegramChatId = (ChatIdTextBox.Text ?? string.Empty).Trim();
-        draft.TelegramPath = (TelegramPathTextBox.Text ?? string.Empty).Trim();
         draft.ConfigFilePath = path;
 
         if (draft.CloseToTray && closeToTrayWasOff)

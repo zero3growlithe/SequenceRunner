@@ -29,12 +29,6 @@ public sealed class AppSettings
     /// <summary>Chat the bot writes to; a negative number for a group.</summary>
     public string TelegramChatId { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Telegram Desktop program (Telegram.exe). Used by a Telegram step that sends through the Telegram window:
-    /// the program is started from here when it is not running.
-    /// </summary>
-    public string TelegramPath { get; set; } = string.Empty;
-
     /// <summary>Id of the sequence the window had selected, so the selection survives a restart.</summary>
     public string LastSequenceId { get; set; } = string.Empty;
 
@@ -57,7 +51,6 @@ public sealed class AppSettings
             ToggleRunHotkey = ToggleRunHotkey.Clone(),
             TelegramBotToken = TelegramBotToken,
             TelegramChatId = TelegramChatId,
-            TelegramPath = TelegramPath,
             LastSequenceId = LastSequenceId,
             TrayHintShown = TrayHintShown,
         };

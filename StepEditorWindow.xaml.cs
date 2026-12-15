@@ -147,13 +147,6 @@ public partial class StepEditorWindow : Window
         TelegramMessageTextBox.Text = action.Message;
         UseSettingsChatCheckBox.IsChecked = action.UseSettingsChat;
         TelegramChatOverrideTextBox.Text = action.TelegramChatId;
-        TelegramTransportComboBox.ItemsSource = new[]
-        {
-            "Telegram bot (token and chat id from the settings)",
-            "Telegram Desktop on this PC (my own account)",
-        };
-        TelegramTransportComboBox.SelectedIndex = action.TelegramTransport == TelegramTransport.Desktop ? 1 : 0;
-        TelegramDesktopChatTextBox.Text = action.TelegramDesktopChat;
         NotifyTitleTextBox.Text = action.Title;
         NotifyMessageTextBox.Text = action.Message;
         templateImage = action.TemplateImage;
@@ -288,7 +281,6 @@ public partial class StepEditorWindow : Window
         SetVisible(ActionNotifyPanel, !trigger && actionKind == ActionKind.Notification);
 
         TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
-        UpdateTelegramTransport();
         UpdateClockHint();
         ThresholdLabel.Text = "Threshold ("
             + TriggerDefinition.Unit((MonitorMetric)Math.Max(0, MetricComboBox.SelectedIndex)).Trim() + ")";
@@ -317,7 +309,7 @@ public partial class StepEditorWindow : Window
             : "Press " + shortcut + " anywhere for the first corner, then again for the opposite corner.";
         ClickHint.Text = "Press " + shortcut + " anywhere with the cursor where the click belongs; the window comes back by itself.";
         KeyHint.Text = "Click the box, then press the combination. Backspace clears it.";
-        UpdateTelegramTransport();
+        TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings.";
         UpdateProcessHint();
         UpdateWindowHint();
         PickClickButton.Content = "Pick with " + shortcut;
@@ -619,36 +611,6 @@ public partial class StepEditorWindow : Window
         TelegramChatOverrideTextBox.IsEnabled = UseSettingsChatCheckBox.IsChecked != true;
     }
 
-    private void TelegramTransport_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (TelegramHint is null)
-        {
-            return;
-        }
-        UpdateTelegramTransport();
-    }
-
-    /// <summary>Shows the chat box that belongs to the chosen transport and says what it needs.</summary>
-    private void UpdateTelegramTransport()
-    {
-        if (TelegramHint is null)
-        {
-            return;
-        }
-        bool desktop = TelegramTransportComboBox.SelectedIndex == 1;
-        SetVisible(TelegramBotPanel, !desktop);
-        SetVisible(TelegramDesktopPanel, desktop);
-        if (!desktop)
-        {
-            TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings. No Telegram program has to be running.";
-            return;
-        }
-        string path = (App.Settings.TelegramPath ?? string.Empty).Trim();
-        TelegramHint.Text = path.Length == 0
-            ? "Sends from your own account: Telegram is opened through a tg:// link that carries the text, comes to the front and Enter sends it. No path to Telegram.exe is set in the settings yet, so this relies on the program Windows has for tg:// links; public @usernames and phone contacts work, private groups have no link."
-            : "Sends from your own account: Telegram is started from " + path + " when it is closed, the chat is opened with the text in the box, Telegram comes to the front and Enter sends it. Public @usernames and phone contacts work; private groups have no link.";
-    }
-
     private void ClockTime_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (ClockHint is null)
@@ -771,8 +733,6 @@ public partial class StepEditorWindow : Window
             Title = NotifyTitleTextBox.Text.Trim(),
             UseSettingsChat = UseSettingsChatCheckBox.IsChecked == true,
             TelegramChatId = TelegramChatOverrideTextBox.Text.Trim(),
-            TelegramTransport = TelegramTransportComboBox.SelectedIndex == 1 ? TelegramTransport.Desktop : TelegramTransport.Bot,
-            TelegramDesktopChat = TelegramDesktopChatTextBox.Text.Trim(),
             Path = OpenPathTextBox.Text.Trim(),
             Arguments = OpenArgumentsTextBox.Text.Trim(),
             CommandLine = CommandLineTextBox.Text.Trim(),
@@ -853,14 +813,6 @@ public partial class StepEditorWindow : Window
         }
         if (action.Kind == ActionKind.Telegram)
         {
-            if (action.TelegramTransport == TelegramTransport.Desktop)
-            {
-                if (action.TelegramDesktopChat.Length == 0)
-                {
-                    return "Type the chat to write to: an @username or a phone number.";
-                }
-                return string.Empty;
-            }
             if (App.Settings.TelegramBotToken.Trim().Length == 0)
             {
                 return "Add a Telegram bot token in the Settings window first.";

@@ -51,12 +51,6 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
   the moment carries on right after waking (a recomputed "minutes from now" would slip to the next day) and a
   clock change is seen on the next look. `SkipIfPassedToday` is the "already passed" branch, evaluated once
   before the loop.
-* **A Telegram step picks its transport.** `TelegramTransport.Bot` is the default (pure HTTP to
-  `api.telegram.org`, no app needed) and `TelegramTransport.Desktop` drives the Telegram Desktop window:
-  start `AppSettings.TelegramPath` when it is not running, hand it a `tg://resolve?domain=…&text=…` (or
-  `phone=`) link so the chat opens with the message in the box, then Enter. The Enter keystroke is only sent
-  after `GetForegroundWindow` belongs to the Telegram process — never send input to whatever window happens to
-  be in front.
 * **Screen matching is grey-value mean absolute difference** (`Services/ImageTemplate.cs`): a sparse seed pass,
   a coarse pass on every second/third pixel with early exit, then a full-resolution refinement around the
   candidates. Keep the early exit — without it a 4K screen takes seconds per look.

@@ -307,20 +307,11 @@
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" />
-                    <TextBlock Text="Send with" FontWeight="SemiBold" Margin="0,14,0,0" />
-                    <ComboBox x:Name="TelegramTransportComboBox"
-                              Margin="0,8,0,0"
-                              SelectionChanged="TelegramTransport_SelectionChanged" />
-                    <StackPanel x:Name="TelegramBotPanel" Margin="0,10,0,0">
-                        <CheckBox x:Name="UseSettingsChatCheckBox"
-                                  Content="Use the chat id from the settings"
-                                  Click="UseSettingsChat_Click" />
-                        <TextBox x:Name="TelegramChatOverrideTextBox" Margin="0,8,0,0" />
-                    </StackPanel>
-                    <StackPanel x:Name="TelegramDesktopPanel" Margin="0,10,0,0">
-                        <TextBlock Text="Chat: @username or phone number" FontWeight="SemiBold" />
-                        <TextBox x:Name="TelegramDesktopChatTextBox" Margin="0,8,0,0" />
-                    </StackPanel>
+                    <CheckBox x:Name="UseSettingsChatCheckBox"
+                              Content="Use the chat id from the settings"
+                              Margin="0,12,0,0"
+                              Click="UseSettingsChat_Click" />
+                    <TextBox x:Name="TelegramChatOverrideTextBox" Margin="0,8,0,0" />
                     <TextBlock x:Name="TelegramHint"
                                Style="{StaticResource HintTextStyle}"
                                Margin="0,8,0,0" />

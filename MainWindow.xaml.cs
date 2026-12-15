@@ -909,8 +909,6 @@ public partial class MainWindow : Window
                 Title = step.Action.Title,
                 UseSettingsChat = step.Action.UseSettingsChat,
                 TelegramChatId = step.Action.TelegramChatId,
-                TelegramTransport = step.Action.TelegramTransport,
-                TelegramDesktopChat = step.Action.TelegramDesktopChat,
                 TargetProcess = step.Action.TargetProcess,
                 TargetTitle = step.Action.TargetTitle,
                 Path = step.Action.Path,

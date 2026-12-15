@@ -57,7 +57,7 @@ Actions:
   works when the window moved; "how alike" (90 % by default) and "keep looking for" (5 s) decide how strict the
   match is and how long it retries. The picture is compared at exactly its own size: leave the window as big as
   it was when the rectangle was drawn,
-* **Telegram message** through your own bot, or through the **Telegram Desktop** window of the PC,
+* **Telegram message** through your own bot,
 * **notification** in the Windows notification area.
 
 Every sequence has a **Loop** check box: with it the list starts over when it ends, until the run is stopped.
@@ -98,17 +98,11 @@ Everything sits behind the **Settings** button in the header:
 * start when Windows starts, start hidden in the notification area,
 * both keyboard shortcuts (any combination, Backspace clears),
 * Telegram bot token and chat id, with a **Send a test message** button,
-* the **Telegram program** (`Telegram.exe`), used by a Telegram step that sends through the Telegram Desktop
-  window: the program is started from this path when it is not running,
 * the location of the sequences file (empty means `%APPDATA%\SequenceRunner\sequences.json`).
 
 The version of the running build is shown next to the application name in the header.
 
 ## Telegram
-
-Two ways to send, chosen per step in **Send with**:
-
-**Bot** (nothing has to be running, the message arrives on the phone even when the PC is idle):
 
 1. Create a bot with @BotFather if you do not have one, copy its token.
 2. Write something to the bot from your account, then open
@@ -116,13 +110,7 @@ Two ways to send, chosen per step in **Send with**:
 3. Paste both into **Settings → Telegram** and press **Send a test message**.
 
 The token is stored in the settings file on this PC only and is sent to nothing but `api.telegram.org`.
-
-**Telegram Desktop** (from your own account, to an `@username` or a phone contact): the step starts
-Telegram from the path in **Settings → Telegram program** when it is not running, opens the chat through a
-`tg://` link that carries the message, brings the Telegram window to the front and presses Enter. Enter is only
-sent while Telegram owns the focus, so the message can stay unsent in the box but never lands in another
-program. Private groups and channels without a public username have no link to open them, so they cannot be
-picked this way — use the bot for those.
+No Telegram program has to be running on the PC for a step to send.
 
 ## Dark theme
 
