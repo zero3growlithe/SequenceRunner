@@ -32,6 +32,18 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
 * **The tray balloon is a one-time hint.** `AppSettings.TrayHintShown` is persisted and `SettingsWindow`
   clears it when "close to tray" is switched off and on again; never show it unconditionally in
   `HideToTray`.
+* **The tray menu is rebuilt on every open** (`App.FillTrayMenu` from `ContextMenuStrip.Opening`): what is in
+  it, the sequence names and which ones are walking all change while the app runs, so a menu built once at
+  start-up would show a stale copy. Sequence lines go through `MainWindow.RunFromTray(id)`, which refuses to
+  start a sequence that already runs (no second walk of the same list).
+* **Which settings file is in use comes from outside the settings.** The path itself has to be found before
+  the settings are read, so `StorageService.ResolveSettingsPath` decides once at start-up: the pointer file
+  `%APPDATA%\SequenceRunner\settings-path.txt` (written when the location is changed in Settings), then a
+  `settings.json` next to the program (portable), then the default in `%APPDATA%`. `AppSettings.SettingsFilePath`
+  only records the user's text; `StorageService.UseSettingsPath` is what moves the file and updates the
+  pointer. A relative path is resolved against the program folder (settings) or the settings folder
+  (sequences), never against the current directory — the app is started from shortcuts with other working
+  directories.
 * **Every sequence runs on its own.** `MainWindow.runs` maps a sequence id to a cancellation source; the
   per-row Run/Stop button, the header button, the global shortcut and the tray menu all go through
   `ToggleRun`/`StartSequence`/`StopSequence`. Never reintroduce a single "current run" field.

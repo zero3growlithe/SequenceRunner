@@ -7,8 +7,14 @@ namespace SequenceRunner.Models;
 /// <summary>Everything the Settings window edits. Stored next to the sequences by default.</summary>
 public sealed class AppSettings
 {
-    /// <summary>Where the sequences live. Empty means %APPDATA%\SequenceRunner\sequences.json.</summary>
+    /// <summary>Where the sequences live. Empty means next to the settings file.</summary>
     public string ConfigFilePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Where this settings file lives. Empty means %APPDATA%\SequenceRunner\settings.json; a path outside it is
+    /// remembered in a small pointer file so the next start opens the same file again.
+    /// </summary>
+    public string SettingsFilePath { get; set; } = string.Empty;
 
     public bool CloseToTray { get; set; } = true;
 
@@ -43,6 +49,7 @@ public sealed class AppSettings
         return new AppSettings
         {
             ConfigFilePath = ConfigFilePath,
+            SettingsFilePath = SettingsFilePath,
             CloseToTray = CloseToTray,
             AlwaysOnTop = AlwaysOnTop,
             StartWithWindows = StartWithWindows,

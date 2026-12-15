@@ -112,6 +112,50 @@ public partial class MainWindow : Window
 
     private StepRow? SelectedRow => StepsListBox.SelectedItem as StepRow;
 
+    /// <summary>The sequences in the list, so the tray menu can offer each of them by name.</summary>
+    public IReadOnlyList<SequenceDefinition> Sequences => sequences;
+
+    /// <summary>
+    /// Runs one sequence by id from the tray menu. A sequence that is already walking is left alone, so a click
+    /// can never start a second copy of the same sequence; the list selection follows the click so the window
+    /// shows what is running.
+    /// </summary>
+    public void RunFromTray(string sequenceId)
+    {
+        foreach (SequenceDefinition sequence in sequences)
+        {
+            if (!string.Equals(sequence.Id, sequenceId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (runs.ContainsKey(sequence.Id) || sequence.IsRunning)
+            {
+                ReportStatus(sequence.Name + " is already running.");
+                return;
+            }
+            if (sequence.Steps.Count == 0)
+            {
+                ReportStatus(sequence.Name + " has no steps yet.");
+                return;
+            }
+            SequencesListBox.SelectedItem = sequence;
+            StartSequence(sequence);
+            return;
+        }
+        ReportStatus("That sequence is no longer in the list.");
+    }
+
+    /// <summary>Names of the sequences with whether each one is walking, for the tray menu.</summary>
+    public List<(string Id, string Name, bool Running)> TrayEntries()
+    {
+        List<(string Id, string Name, bool Running)> entries = new List<(string Id, string Name, bool Running)>();
+        foreach (SequenceDefinition sequence in sequences)
+        {
+            entries.Add((sequence.Id, sequence.Name, sequence.IsRunning || runs.ContainsKey(sequence.Id)));
+        }
+        return entries;
+    }
+
     private void RefreshSteps()
     {
         rows.Clear();

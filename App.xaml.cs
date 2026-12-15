@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Windows;
@@ -53,6 +54,9 @@ public partial class App : Application
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
 
+        // Before anything is read: which settings file this run uses (remembered choice, portable settings.json
+        // beside the program, or the default in %APPDATA%).
+        StorageService.ResolveSettingsPath();
         Settings = StorageService.LoadSettings();
         SequencesPath = StorageService.ResolveSequencesPath(Settings);
 
@@ -83,9 +87,35 @@ public partial class App : Application
     /// <summary>Saves the settings, re-registers the shortcuts and re-points the sequences file if needed.</summary>
     public void ApplySettings(AppSettings updated, bool reapplyStartup)
     {
+        string previousSettingsPath = StorageService.SettingsPath;
+        string previousSequencesPath = SequencesPath;
         Settings = updated;
+        StorageService.UseSettingsPath(updated.SettingsFilePath);
         StorageService.SaveSettings(updated);
         SequencesPath = StorageService.ResolveSequencesPath(updated);
+
+        // The settings file moved (a portable folder, say) and the sequences lived beside it: they come along
+        // instead of looking lost. Only when the target is empty, so nothing that is already there is touched.
+        if (!string.Equals(previousSettingsPath, StorageService.SettingsPath, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(previousSequencesPath, SequencesPath, StringComparison.OrdinalIgnoreCase)
+            && !File.Exists(SequencesPath)
+            && File.Exists(previousSequencesPath))
+        {
+            try
+            {
+                string? folder = Path.GetDirectoryName(SequencesPath);
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    Directory.CreateDirectory(folder);
+                }
+                File.Copy(previousSequencesPath, SequencesPath);
+            }
+            catch (Exception)
+            {
+                // the copy is a convenience; the old file is still where it was
+            }
+        }
+
         hotkeys?.Apply(updated);
 
         if (Shell is not null)
@@ -195,12 +225,9 @@ public partial class App : Application
             };
 
             System.Windows.Forms.ContextMenuStrip menu = new System.Windows.Forms.ContextMenuStrip();
-            menu.Items.Add("Show " + AppInfo.ProductName, null, (_, _) => ShowMainWindow());
-            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-            menu.Items.Add("Start / stop the selected sequence", null, (_, _) => Shell?.ToggleRun());
-            menu.Items.Add("Stop every running sequence", null, (_, _) => Shell?.StopAll());
-            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-            menu.Items.Add("Exit", null, (_, _) => ExitApplication());
+            // Rebuilt on every open: the list of sequences, their running state and the names all change while the
+            // app runs, and a menu built once would keep showing a stale copy.
+            menu.Opening += (_, _) => FillTrayMenu(menu);
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += (_, _) => ShowMainWindow();
         }
@@ -208,6 +235,51 @@ public partial class App : Application
         {
             Shell?.ReportStatus("The tray icon could not be created: " + exception.Message);
         }
+    }
+
+    /// <summary>
+    /// Fills the tray menu: the window and the run controls, one line per sequence (ticked while it walks) and
+    /// Exit. A sequence line starts that sequence; one that is already running is left untouched.
+    /// </summary>
+    private void FillTrayMenu(System.Windows.Forms.ContextMenuStrip menu)
+    {
+        menu.Items.Clear();
+        menu.Items.Add("Show " + AppInfo.ProductName, null, (_, _) => ShowMainWindow());
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+
+        List<(string Id, string Name, bool Running)> entries = Shell?.TrayEntries() ?? new List<(string Id, string Name, bool Running)>();
+        if (entries.Count == 0)
+        {
+            System.Windows.Forms.ToolStripMenuItem none = new System.Windows.Forms.ToolStripMenuItem("No sequences yet");
+            none.Enabled = false;
+            menu.Items.Add(none);
+        }
+        foreach ((string Id, string Name, bool Running) entry in entries)
+        {
+            string id = entry.Id;
+            System.Windows.Forms.ToolStripMenuItem item = new System.Windows.Forms.ToolStripMenuItem(entry.Name);
+            item.Checked = entry.Running;
+            item.ToolTipText = entry.Running ? "Already running" : "Run this sequence";
+            item.Click += (_, _) => RunSequenceFromTray(id);
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Start / stop the selected sequence", null, (_, _) => Shell?.ToggleRun());
+        menu.Items.Add("Stop every running sequence", null, (_, _) => Shell?.StopAll());
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => ExitApplication());
+    }
+
+    /// <summary>Runs one sequence from the tray; the click arrives on the UI thread, the guard keeps it there.</summary>
+    private void RunSequenceFromTray(string sequenceId)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => RunSequenceFromTray(sequenceId)));
+            return;
+        }
+        Shell?.RunFromTray(sequenceId);
     }
 
     /// <summary>

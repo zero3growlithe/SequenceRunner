@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using SequenceRunner.Models;
 using SequenceRunner.Services;
 
@@ -37,8 +38,10 @@ public partial class SettingsWindow : Window
         ToggleRunHotkeyBox.Hotkey = draft.ToggleRunHotkey.Clone();
         BotTokenTextBox.Text = draft.TelegramBotToken;
         ChatIdTextBox.Text = draft.TelegramChatId;
+        SettingsPathTextBox.Text = draft.SettingsFilePath;
         ConfigPathTextBox.Text = draft.ConfigFilePath;
 
+        DefaultSettingsPathTextBlock.Text = "Default: " + StorageService.DefaultSettingsPath;
         DefaultPathTextBlock.Text = "Default: " + StorageService.DefaultSequencesPath;
         FooterHintTextBlock.Text = AppInfo.ProductName + " " + AppInfo.DisplayVersion
             + " — settings are stored in " + StorageService.SettingsPath;
@@ -104,6 +107,49 @@ public partial class SettingsWindow : Window
         MessageTextBlock.Text = string.Empty;
     }
 
+    private void SettingsPath_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (DefaultPathTextBlock is null || FooterHintTextBlock is null || SettingsPathTextBox is null)
+        {
+            return;
+        }
+        string resolved = StorageService.ResolveSettingsFile(SettingsPathTextBox.Text);
+        string folder = Path.GetDirectoryName(resolved) ?? StorageService.DataDirectory;
+        // The default sequences file follows the settings file, so both hints move together.
+        DefaultPathTextBlock.Text = "Default: " + Path.Combine(folder, "sequences.json");
+        FooterHintTextBlock.Text = AppInfo.ProductName + " " + AppInfo.DisplayVersion
+            + " — settings are stored in " + resolved;
+    }
+
+    private void BrowseSettings_Click(object sender, RoutedEventArgs e)
+    {
+        Microsoft.Win32.SaveFileDialog dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Where should the settings live?",
+            Filter = "Settings (*.json)|*.json|All files (*.*)|*.*",
+            DefaultExt = ".json",
+            AddExtension = true,
+            OverwritePrompt = false,
+            FileName = "settings.json",
+        };
+        string folder = Path.GetDirectoryName(StorageService.ResolveSettingsFile(SettingsPathTextBox.Text));
+        if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+        {
+            dialog.InitialDirectory = folder;
+        }
+        if (dialog.ShowDialog(this) == true)
+        {
+            SettingsPathTextBox.Text = dialog.FileName;
+            MessageTextBlock.Text = string.Empty;
+        }
+    }
+
+    private void DefaultSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPathTextBox.Text = string.Empty;
+        MessageTextBlock.Text = string.Empty;
+    }
+
     private async void TestTelegram_Click(object sender, RoutedEventArgs e)
     {
         string token = (BotTokenTextBox.Text ?? string.Empty).Trim();
@@ -154,13 +200,42 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        string settingsChoice = (SettingsPathTextBox.Text ?? string.Empty).Trim();
+        if (settingsChoice.Length > 0)
+        {
+            try
+            {
+                string resolved = StorageService.ResolveSettingsFile(settingsChoice);
+                string settingsFolder = Path.GetDirectoryName(resolved) ?? string.Empty;
+                if (settingsFolder.Length == 0)
+                {
+                    MessageTextBlock.Text = "The settings file needs a folder, for example D:\\SequenceRunner\\settings.json.";
+                    return;
+                }
+                // The folder is created here and now, so a typo is caught by the dialog instead of the save.
+                Directory.CreateDirectory(settingsFolder);
+            }
+            catch (Exception exception)
+            {
+                MessageTextBlock.Text = "That settings file cannot be used: " + exception.Message;
+                return;
+            }
+        }
+
         string path = (ConfigPathTextBox.Text ?? string.Empty).Trim();
         if (path.Length > 0)
         {
             try
             {
                 string expanded = Environment.ExpandEnvironmentVariables(path);
-                string folder = Path.GetDirectoryName(expanded) ?? string.Empty;
+                if (!Path.IsPathRooted(expanded))
+                {
+                    // A relative path belongs next to the settings file.
+                    string settingsFolder = Path.GetDirectoryName(StorageService.ResolveSettingsFile(settingsChoice))
+                        ?? StorageService.DataDirectory;
+                    expanded = Path.Combine(settingsFolder, expanded);
+                }
+                string folder = Path.GetDirectoryName(Path.GetFullPath(expanded)) ?? string.Empty;
                 if (folder.Length == 0)
                 {
                     MessageTextBlock.Text = "The sequences file needs a folder, for example C:\\Tools\\sequences.json.";
@@ -187,6 +262,7 @@ public partial class SettingsWindow : Window
         draft.ToggleRunHotkey = toggle.Clone();
         draft.TelegramBotToken = (BotTokenTextBox.Text ?? string.Empty).Trim();
         draft.TelegramChatId = (ChatIdTextBox.Text ?? string.Empty).Trim();
+        draft.SettingsFilePath = settingsChoice;
         draft.ConfigFilePath = path;
 
         if (draft.CloseToTray && closeToTrayWasOff)

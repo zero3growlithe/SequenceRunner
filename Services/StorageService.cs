@@ -22,25 +22,179 @@ public static class StorageService
     public static string DataDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppInfo.ProductName);
 
-    public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
+    /// <summary>Settings file this run reads and writes; the default sits in %APPDATA%.</summary>
+    public static string SettingsPath { get; private set; } = DefaultSettingsPath;
 
-    public static string DefaultSequencesPath => Path.Combine(DataDirectory, "sequences.json");
+    public static string DefaultSettingsPath => Path.Combine(DataDirectory, "settings.json");
+
+    /// <summary>
+    /// A settings.json placed beside the program is picked up on its own, so a copied folder (a USB stick, say)
+    /// carries its settings and touches nothing in %APPDATA%.
+    /// </summary>
+    public static string PortableSettingsPath => Path.Combine(AppContext.BaseDirectory, "settings.json");
+
+    /// <summary>Remembers a settings file outside the default folder, so the next start finds it again.</summary>
+    private static string PointerPath => Path.Combine(DataDirectory, "settings-path.txt");
+
+    /// <summary>Folder the settings file lives in; relative paths and the default sequences file are taken from here.</summary>
+    public static string SettingsFolder => Path.GetDirectoryName(SettingsPath) ?? DataDirectory;
+
+    public static string DefaultSequencesPath => Path.Combine(SettingsFolder, "sequences.json");
+
+    /// <summary>
+    /// The settings file with no choice of the user's own: a settings.json beside the program (portable), else
+    /// the default in %APPDATA%.
+    /// </summary>
+    public static string AutomaticSettingsPath => File.Exists(PortableSettingsPath) ? PortableSettingsPath : DefaultSettingsPath;
+
+    /// <summary>
+    /// Picks the settings file for this run, in this order: the path remembered from the settings window, a
+    /// settings.json next to the program (portable), then the default in %APPDATA%. A remembered file whose
+    /// folder is missing is skipped instead of holding the app hostage to a drive that is not plugged in.
+    /// </summary>
+    public static string ResolveSettingsPath()
+    {
+        string remembered = string.Empty;
+        try
+        {
+            if (File.Exists(PointerPath))
+            {
+                remembered = File.ReadAllText(PointerPath).Trim().Trim('"');
+            }
+        }
+        catch (Exception)
+        {
+            // an unreadable pointer just means the default
+        }
+        if (remembered.Length > 0)
+        {
+            try
+            {
+                string full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(remembered));
+                string? folder = Path.GetDirectoryName(full);
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                {
+                    SettingsPath = full;
+                    return SettingsPath;
+                }
+            }
+            catch (Exception)
+            {
+                // fall through to the remaining choices
+            }
+        }
+        if (File.Exists(PortableSettingsPath))
+        {
+            SettingsPath = PortableSettingsPath;
+            return SettingsPath;
+        }
+        SettingsPath = DefaultSettingsPath;
+        return SettingsPath;
+    }
+
+    /// <summary>
+    /// Points the app at the settings file picked in the settings window and remembers the choice for the next
+    /// start. An empty choice goes back to the automatic one: a portable settings.json beside the program, else
+    /// the default in %APPDATA%.
+    /// </summary>
+    public static void UseSettingsPath(string chosen)
+    {
+        string text = (chosen ?? string.Empty).Trim().Trim('"');
+        if (text.Length == 0)
+        {
+            DeletePointer();
+            SettingsPath = AutomaticSettingsPath;
+            return;
+        }
+        SettingsPath = ResolveSettingsFile(text);
+        try
+        {
+            Directory.CreateDirectory(DataDirectory);
+            File.WriteAllText(PointerPath, SettingsPath);
+        }
+        catch (Exception)
+        {
+            // the settings still move for this run; only the reminder for the next start is missing
+        }
+    }
+
+    private static void DeletePointer()
+    {
+        try
+        {
+            if (File.Exists(PointerPath))
+            {
+                File.Delete(PointerPath);
+            }
+        }
+        catch (Exception)
+        {
+            // nothing to clean up
+        }
+    }
+
+    /// <summary>
+    /// The full path a typed settings file stands for: empty is the automatic one, a relative path is taken from
+    /// the program folder (which is what makes a copied folder portable) and a folder gets settings.json appended.
+    /// </summary>
+    public static string ResolveSettingsFile(string? chosen)
+    {
+        string text = (chosen ?? string.Empty).Trim().Trim('"');
+        if (text.Length == 0)
+        {
+            return AutomaticSettingsPath;
+        }
+        try
+        {
+            string expanded = Environment.ExpandEnvironmentVariables(text);
+            if (!Path.IsPathRooted(expanded))
+            {
+                expanded = Path.Combine(AppContext.BaseDirectory, expanded);
+            }
+            string full = Path.GetFullPath(expanded);
+            if (Directory.Exists(full) || !string.Equals(Path.GetExtension(full), ".json", StringComparison.OrdinalIgnoreCase))
+            {
+                full = Path.Combine(full, "settings.json");
+            }
+            return full;
+        }
+        catch (Exception)
+        {
+            return AutomaticSettingsPath;
+        }
+    }
 
     /// <summary>The sequences file in use, honouring the location chosen in the settings.</summary>
     public static string ResolveSequencesPath(AppSettings settings)
     {
-        if (!string.IsNullOrWhiteSpace(settings.ConfigFilePath))
+        return ResolveDataFile(settings.ConfigFilePath, DefaultSequencesPath);
+    }
+
+    /// <summary>
+    /// A data file typed in the settings window: quotes dropped, environment variables expanded, and a relative
+    /// path taken from the folder the settings file lives in, so the whole set can move to another drive.
+    /// </summary>
+    public static string ResolveDataFile(string? chosen, string fallback)
+    {
+        string text = (chosen ?? string.Empty).Trim().Trim('"');
+        if (text.Length == 0)
         {
-            try
-            {
-                return Path.GetFullPath(Environment.ExpandEnvironmentVariables(settings.ConfigFilePath.Trim().Trim('"')));
-            }
-            catch (Exception)
-            {
-                // A path the shell cannot resolve falls back to the default instead of losing the file.
-            }
+            return fallback;
         }
-        return DefaultSequencesPath;
+        try
+        {
+            string expanded = Environment.ExpandEnvironmentVariables(text);
+            if (!Path.IsPathRooted(expanded))
+            {
+                expanded = Path.Combine(SettingsFolder, expanded);
+            }
+            return Path.GetFullPath(expanded);
+        }
+        catch (Exception)
+        {
+            // A path the shell cannot resolve falls back to the default instead of losing the file.
+            return fallback;
+        }
     }
 
     public static AppSettings LoadSettings()
@@ -68,7 +222,8 @@ public static class StorageService
 
     public static void SaveSettings(AppSettings settings)
     {
-        Directory.CreateDirectory(DataDirectory);
+        string folder = Path.GetDirectoryName(SettingsPath) ?? DataDirectory;
+        Directory.CreateDirectory(folder);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, Options));
     }
 

@@ -64,7 +64,9 @@ Every sequence has a **Loop** check box: with it the list starts over when it en
 
 Every row in the sequence list has its own **Run/Stop** button, and **several sequences can run at the same
 time** — a clicker and a watchdog, for example. The button above the step list always belongs to the selected
-sequence. The tray menu can stop everything at once.
+sequence. The **tray menu lists every sequence**: right-click the tray icon and click the one to start it,
+without opening the window. A sequence that is already walking is left alone (it shows a tick) and the menu
+also carries **Stop every running sequence**.
 
 **Delete** removes the selected step, or the selected sequence after asking. **Ctrl+Z** and **Ctrl+Y** undo
 and redo adding, removing, editing and moving steps (Ctrl+Shift+Z is a second redo); inside a text box those
@@ -98,9 +100,25 @@ Everything sits behind the **Settings** button in the header:
 * start when Windows starts, start hidden in the notification area,
 * both keyboard shortcuts (any combination, Backspace clears),
 * Telegram bot token and chat id, with a **Send a test message** button,
-* the location of the sequences file (empty means `%APPDATA%\SequenceRunner\sequences.json`).
+* the **settings file** location, with a **Default** button — leave it empty for `%APPDATA%\SequenceRunner\settings.json`,
+* the location of the sequences file (empty means next to the settings file, `sequences.json`).
 
 The version of the running build is shown next to the application name in the header.
+
+## Portable use
+
+The app touches `%APPDATA%\SequenceRunner` only for its default files. To carry it on a USB stick:
+
+1. Copy the program files to the stick.
+2. Put a `settings.json` next to `SequenceRunner.exe` — it is picked up on its own, no setting has to be
+   changed (the footer of the Settings window shows which file is in use).
+3. Leave the two path boxes empty, or write a **relative** path such as `sequences.json` or `data\settings.json`:
+   a relative settings path is taken from the program folder and a relative sequences path from the folder the
+   settings file lives in. Nothing then depends on the drive letter, so `E:\` or `F:\` both work.
+
+Moving the settings file with the box in Settings carries the default `sequences.json` along when the target
+folder has none yet, and the choice is remembered in `%APPDATA%\SequenceRunner\settings-path.txt` so the next
+start opens the same file. Delete that little file (or press **Default**) to go back to the normal location.
 
 ## Telegram
 
