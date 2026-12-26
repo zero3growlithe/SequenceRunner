@@ -34,11 +34,24 @@ public sealed class ActionExecutor : IDisposable
                 return ActionDefinition.ClickText(action.Button, action.ClickCount) + " at " + Win32Input.DescribePosition(action.X, action.Y);
 
             case ActionKind.KeyPress:
-                if (!Win32Input.SendKeyCombination(action.Keys, Math.Max(1, action.KeyRepeat)))
+                int presses = Math.Max(1, action.KeyRepeat);
+                int gap = Math.Clamp(action.KeyRepeatDelayMs, 0, 60000);
+                for (int press = 0; press < presses; press++)
                 {
-                    throw new InvalidOperationException("\"" + action.Keys + "\" is not a key combination Windows knows.");
+                    // The wait sits here rather than inside the send, so a long chain of presses still ends the
+                    // moment the run is stopped.
+                    if (press > 0 && gap > 0)
+                    {
+                        await Task.Delay(gap, token).ConfigureAwait(false);
+                    }
+                    if (!Win32Input.SendKeyCombination(action.Keys))
+                    {
+                        throw new InvalidOperationException("\"" + action.Keys + "\" is not a key combination Windows knows.");
+                    }
                 }
-                return "Pressed " + action.Keys;
+                return presses > 1
+                    ? "Pressed " + action.Keys + " ×" + presses.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : "Pressed " + action.Keys;
 
             case ActionKind.TypeText:
                 Win32Input.TypeText(action.Text);

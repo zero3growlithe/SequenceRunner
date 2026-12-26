@@ -67,6 +67,15 @@ public sealed class ActionDefinition
     /// <summary>How many times <see cref="Keys"/> is pressed.</summary>
     public int KeyRepeat { get; set; } = 1;
 
+    /// <summary>
+    /// Milliseconds waited between the presses of a repeated key combination. The default is what the engine
+    /// always paused for, so a sequence written before this was adjustable keeps the timing it had.
+    /// </summary>
+    public int KeyRepeatDelayMs { get; set; } = DefaultKeyRepeatDelayMs;
+
+    /// <summary>The gap a repeated key press uses when nothing else was chosen.</summary>
+    public const int DefaultKeyRepeatDelayMs = 30;
+
     public string Text { get; set; } = string.Empty;
 
     public double DelaySeconds { get; set; } = 1;
@@ -126,7 +135,10 @@ public sealed class ActionDefinition
                 return ClickText(Button, ClickCount) + " at " + X.ToString(CultureInfo.InvariantCulture) + "," + Y.ToString(CultureInfo.InvariantCulture);
             case ActionKind.KeyPress:
                 string keys = string.IsNullOrWhiteSpace(Keys) ? "a key" : Keys;
-                return "Press " + keys + (KeyRepeat > 1 ? " ×" + KeyRepeat.ToString(CultureInfo.InvariantCulture) : string.Empty);
+                return "Press " + keys + (KeyRepeat > 1
+                    ? " ×" + KeyRepeat.ToString(CultureInfo.InvariantCulture)
+                        + ", " + KeyRepeatDelayMs.ToString(CultureInfo.InvariantCulture) + " ms apart"
+                    : string.Empty);
             case ActionKind.TypeText:
                 string text = Text.Replace("\r", " ").Replace("\n", " ");
                 if (text.Length > 40)

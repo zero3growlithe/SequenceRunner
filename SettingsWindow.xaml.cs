@@ -46,8 +46,6 @@ public partial class SettingsWindow : Window
         DefaultPathTextBlock.Text = "Default: " + StorageService.DefaultSequencesPath;
         FooterHintTextBlock.Text = AppInfo.ProductName + " " + AppInfo.DisplayVersion
             + " — settings are stored in " + StorageService.SettingsPath;
-        StartHiddenCheckBox.IsEnabled = StartWithWindowsCheckBox.IsChecked == true;
-
         if (StorageService.IsPortable)
         {
             // portable.flag next to the program decides where both files live, so the two location boxes show
@@ -75,11 +73,6 @@ public partial class SettingsWindow : Window
         {
             closeToTrayWasOff = true;
         }
-    }
-
-    private void StartWithWindows_Click(object sender, RoutedEventArgs e)
-    {
-        StartHiddenCheckBox.IsEnabled = StartWithWindowsCheckBox.IsChecked == true;
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)

@@ -43,9 +43,12 @@ Triggers:
 Actions:
 
 * **mouse click** at a screen position (left/right/middle, single or double),
-* **key combination** (for example `Ctrl+Shift+S`), repeated if wanted — recorded by pressing it, or set by
-  hand with the **Ctrl / Shift / Alt / Win** check boxes and a list of every key, which is the only way to get
-  **Tab**, Enter, Esc and the arrow keys: pressing those moves the focus on instead of being recorded,
+* **key combination** (for example `Ctrl+Shift+S`), repeated if wanted — the repeat count has **−** / **+**
+  buttons and a **delay between presses** in milliseconds (30 by default, the gap the app always used; the wait
+  is cancellable, so stopping a run ends a chain of presses at once). The combination is recorded by pressing
+  it, or set by hand with the **Ctrl / Shift / Alt / Win** check boxes and a list of every key, which is the only
+  way to get **Tab**, Enter, Esc and the arrow keys: pressing those moves the focus on instead of being
+  recorded,
 * **type a text**,
 * **pause**,
 * **switch to a window** of a running program — picked from the list of open windows, so the clicks and keys
@@ -121,7 +124,8 @@ Everything sits behind the **Settings** button in the header:
 * close to the notification area instead of quitting (with that off, closing the window really ends the
   app; the "still running in the tray" balloon is shown once per opt-in, and again only after the option
   is switched off and on again), always on top,
-* start when Windows starts, start hidden in the notification area,
+* start when Windows starts, start hidden in the notification area — the hidden option stands on its own: with
+  it on the window goes to the tray on every start, by hand as well as at logon, and `--show` brings it up,
 * all three global shortcuts (any combination, Backspace clears, empty switches one off),
 * Telegram bot token and chat id, with a **Send a test message** button,
 * the **settings file** location, with a **Default** button — leave it empty for `%APPDATA%\SequenceRunner\settings.json`,

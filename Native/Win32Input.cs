@@ -300,10 +300,12 @@ public static class Win32Input
     }
 
     /// <summary>
-    /// Sends a combination such as "Ctrl+Shift+S" or "Enter" once per repeat. Unparsable parts are skipped
-    /// rather than thrown, so a mistyped step does not stop the rest of the sequence.
+    /// Presses a key combination once: every modifier down, the key down and up, the modifiers back up. The
+    /// repeat count and the gap between the presses live in the executor, where the wait can be cancelled —
+    /// this method never sleeps. Unparsable parts are skipped rather than thrown, so a mistyped step does not
+    /// stop the rest of the sequence.
     /// </summary>
-    public static bool SendKeyCombination(string combination, int repeat)
+    public static bool SendKeyCombination(string combination)
     {
         List<ushort> modifiers = new List<ushort>();
         string keyName = combination ?? string.Empty;
@@ -346,25 +348,18 @@ public static class Win32Input
             return false;
         }
 
-        for (int press = 0; press < Math.Max(1, repeat); press++)
+        List<Input> batch = new List<Input>();
+        foreach (ushort modifier in modifiers)
         {
-            List<Input> batch = new List<Input>();
-            foreach (ushort modifier in modifiers)
-            {
-                batch.Add(KeyboardEvent(modifier, 0));
-            }
-            batch.Add(KeyboardEvent(virtualKey, 0));
-            batch.Add(KeyboardEvent(virtualKey, KeyUp));
-            for (int index = modifiers.Count - 1; index >= 0; index--)
-            {
-                batch.Add(KeyboardEvent(modifiers[index], KeyUp));
-            }
-            SendInput((uint)batch.Count, batch.ToArray(), Marshal.SizeOf<Input>());
-            if (repeat > 1)
-            {
-                System.Threading.Thread.Sleep(30);
-            }
+            batch.Add(KeyboardEvent(modifier, 0));
         }
+        batch.Add(KeyboardEvent(virtualKey, 0));
+        batch.Add(KeyboardEvent(virtualKey, KeyUp));
+        for (int index = modifiers.Count - 1; index >= 0; index--)
+        {
+            batch.Add(KeyboardEvent(modifiers[index], KeyUp));
+        }
+        SendInput((uint)batch.Count, batch.ToArray(), Marshal.SizeOf<Input>());
         return true;
     }
 

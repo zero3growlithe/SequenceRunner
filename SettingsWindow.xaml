@@ -39,12 +39,11 @@
                         <CheckBox x:Name="StartWithWindowsCheckBox"
                                   Content="Start when Windows starts"
                                   Margin="0,8,0,0"
-                                  Click="StartWithWindows_Click"
                                   ToolTip="Adds an entry to the Run key of the current user" />
                         <CheckBox x:Name="StartHiddenCheckBox"
                                   Content="Start hidden in the notification area"
                                   Margin="0,8,0,0"
-                                  ToolTip="The window stays in the tray; a second launch brings it up" />
+                                  ToolTip="The window stays in the tray on every start, by hand as well as at logon; start it with --show to bring the window up" />
                     </StackPanel>
                 </Border>
 

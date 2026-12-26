@@ -150,6 +150,7 @@ public partial class StepEditorWindow : Window
         KeyPressBox.Hotkey = HotkeyDefinition.ParseText(action.Keys);
         SyncManualKeysFromBox();
         KeyRepeatTextBox.Text = action.KeyRepeat.ToString(CultureInfo.InvariantCulture);
+        KeyRepeatDelayTextBox.Text = action.KeyRepeatDelayMs.ToString(CultureInfo.InvariantCulture);
         TypeTextBox.Text = action.Text;
         ActionDelayTextBox.Text = Text(action.DelaySeconds);
         TelegramMessageTextBox.Text = action.Message;
@@ -731,6 +732,30 @@ public partial class StepEditorWindow : Window
         ApplyManualKeys();
     }
 
+    // ── Repeat count ────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Moves the repeat count by one, between the same limits the Save check enforces, so the box always holds a
+    /// number that can be saved. Text that is not a number counts as one.
+    /// </summary>
+    private void StepKeyRepeat(int offset)
+    {
+        string text = (KeyRepeatTextBox.Text ?? string.Empty).Trim();
+        int current = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) ? parsed : 1;
+        int value = Math.Clamp(current + offset, 1, 1000);
+        KeyRepeatTextBox.Text = value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void KeyRepeatDown_Click(object sender, RoutedEventArgs e)
+    {
+        StepKeyRepeat(-1);
+    }
+
+    private void KeyRepeatUp_Click(object sender, RoutedEventArgs e)
+    {
+        StepKeyRepeat(1);
+    }
+
     // ── Saving ──────────────────────────────────────────────────────────────
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
@@ -803,6 +828,7 @@ public partial class StepEditorWindow : Window
             ClickCount = (int)Number(ClickCountTextBox, "Click count", 1, 10),
             Keys = KeyPressBox.Hotkey.IsEmpty ? string.Empty : KeyPressBox.Hotkey.Describe(),
             KeyRepeat = (int)Number(KeyRepeatTextBox, "Repeat", 1, 1000),
+            KeyRepeatDelayMs = (int)Number(KeyRepeatDelayTextBox, "Delay between presses", 0, 60000),
             Text = TypeTextBox.Text,
             DelaySeconds = Number(ActionDelayTextBox, "Pause", 0, 86400),
             Message = CurrentAction == ActionKind.Telegram ? TelegramMessageTextBox.Text : NotifyMessageTextBox.Text,

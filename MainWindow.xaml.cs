@@ -1053,6 +1053,7 @@ public partial class MainWindow : Window
                 ClickCount = step.Action.ClickCount,
                 Keys = step.Action.Keys,
                 KeyRepeat = step.Action.KeyRepeat,
+                KeyRepeatDelayMs = step.Action.KeyRepeatDelayMs,
                 Text = step.Action.Text,
                 DelaySeconds = step.Action.DelaySeconds,
                 Message = step.Action.Message,
