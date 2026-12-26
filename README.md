@@ -99,6 +99,21 @@ position to the selected sequence.
 The shortcut is configurable in **Settings → Shortcuts**, together with the start/stop shortcut
 (`Ctrl+Alt+F9` by default) that works from any window.
 
+## The stop shortcut (the panic key)
+
+One shortcut stops **every** running sequence, whatever has the focus and whether or not the window is open or
+hidden in the tray — the way out when a run starts clicking or typing in the wrong place. It is
+**Ctrl+Alt+Shift+P** by default and lives in **Settings → Shortcuts**, next to the other two:
+
+* It ends a run **at once**: a sequence that is waiting out a pause or a trigger stops where it is instead of
+  finishing that step, so nothing it was about to do happens.
+* It needs three modifiers on purpose, so it cannot be pressed by accident, and it may not be the same
+  combination as either of the other two shortcuts (Settings says so instead of saving).
+* Clear the box to switch it off. The tray menu shows the combination next to **Stop every running sequence**,
+  which does the same thing from the mouse.
+* Like every other global shortcut it has to be registered with Windows: if another program already owns the
+  combination, the line at the bottom of the window says which shortcut is taken.
+
 ## Settings
 
 Everything sits behind the **Settings** button in the header:
@@ -107,7 +122,7 @@ Everything sits behind the **Settings** button in the header:
   app; the "still running in the tray" balloon is shown once per opt-in, and again only after the option
   is switched off and on again), always on top,
 * start when Windows starts, start hidden in the notification area,
-* both keyboard shortcuts (any combination, Backspace clears),
+* all three global shortcuts (any combination, Backspace clears, empty switches one off),
 * Telegram bot token and chat id, with a **Send a test message** button,
 * the **settings file** location, with a **Default** button — leave it empty for `%APPDATA%\SequenceRunner\settings.json`,
 * the location of the sequences file (empty means next to the settings file, `sequences.json`).

@@ -137,4 +137,7 @@ public enum GlobalHotkey
 
     /// <summary>Starts the selected sequence, or stops the one that is running.</summary>
     ToggleRun = 2,
+
+    /// <summary>Stops every running sequence; the way out when a run goes wrong, from any program.</summary>
+    PanicStop = 3,
 }

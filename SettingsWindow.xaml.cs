@@ -36,6 +36,7 @@ public partial class SettingsWindow : Window
         StartHiddenCheckBox.IsChecked = draft.StartHidden;
         CaptureHotkeyBox.Hotkey = draft.CapturePositionHotkey.Clone();
         ToggleRunHotkeyBox.Hotkey = draft.ToggleRunHotkey.Clone();
+        PanicHotkeyBox.Hotkey = draft.PanicHotkey.Clone();
         BotTokenTextBox.Text = draft.TelegramBotToken;
         ChatIdTextBox.Text = draft.TelegramChatId;
         SettingsPathTextBox.Text = draft.SettingsFilePath;
@@ -195,22 +196,32 @@ public partial class SettingsWindow : Window
         DialogResult = false;
     }
 
+    /// <summary>True when two shortcuts are the same combination; an empty one never clashes with anything.</summary>
+    private static bool SameShortcut(HotkeyDefinition first, HotkeyDefinition second)
+    {
+        return !first.IsEmpty
+            && !second.IsEmpty
+            && first.Modifiers == second.Modifiers
+            && string.Equals(first.Key, second.Key, StringComparison.OrdinalIgnoreCase);
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         MessageTextBlock.Text = string.Empty;
 
         HotkeyDefinition capture = CaptureHotkeyBox.Hotkey;
         HotkeyDefinition toggle = ToggleRunHotkeyBox.Hotkey;
+        HotkeyDefinition panic = PanicHotkeyBox.Hotkey;
         if (capture.IsEmpty)
         {
             MessageTextBlock.Text = "Set the cursor-position shortcut: the click positions depend on it.";
             return;
         }
-        if (!toggle.IsEmpty
-            && toggle.Key == capture.Key
-            && toggle.Modifiers == capture.Modifiers)
+        // Two shortcuts on one combination would fight over the same key: Windows hands a global hotkey to the
+        // first program that asks, so the second one silently never arrives.
+        if (SameShortcut(toggle, capture) || SameShortcut(panic, capture) || SameShortcut(panic, toggle))
         {
-            MessageTextBlock.Text = "The two shortcuts cannot be the same combination.";
+            MessageTextBlock.Text = "Two shortcuts cannot use the same combination.";
             return;
         }
 
@@ -274,6 +285,7 @@ public partial class SettingsWindow : Window
         draft.StartHidden = StartHiddenCheckBox.IsChecked == true;
         draft.CapturePositionHotkey = capture.Clone();
         draft.ToggleRunHotkey = toggle.Clone();
+        draft.PanicHotkey = panic.Clone();
         draft.TelegramBotToken = (BotTokenTextBox.Text ?? string.Empty).Trim();
         draft.TelegramChatId = (ChatIdTextBox.Text ?? string.Empty).Trim();
         draft.SettingsFilePath = settingsChoice;

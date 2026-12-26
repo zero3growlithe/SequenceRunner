@@ -956,16 +956,20 @@ public partial class MainWindow : Window
         ReportStatus("Stopping " + sequence.Name + " after the current step…");
     }
 
-    /// <summary>Stops every running sequence; used by the tray menu.</summary>
-    public void StopAll()
+    /// <summary>Stops every running sequence; used by the tray menu and the stop shortcut.</summary>
+    /// <returns>How many runs were asked to stop.</returns>
+    public int StopAll()
     {
+        int stopped = 0;
         foreach (SequenceDefinition sequence in new List<SequenceDefinition>(sequences))
         {
             if (runs.ContainsKey(sequence.Id))
             {
                 StopSequence(sequence);
+                stopped++;
             }
         }
+        return stopped;
     }
 
     private async void RunAsync(SequenceDefinition sequence, CancellationTokenSource cancellation)

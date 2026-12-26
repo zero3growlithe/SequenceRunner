@@ -63,6 +63,7 @@ public partial class App : Application
         hotkeys = new HotkeyService(Settings);
         hotkeys.PositionCaptured += OnPositionCaptured;
         hotkeys.ToggleRunPressed += OnToggleRunPressed;
+        hotkeys.PanicPressed += OnPanicPressed;
 
         // The tray icon exists before the window: "--hidden" start-ups and a run that finishes while the window
         // is minimised both need somewhere to report.
@@ -212,6 +213,19 @@ public partial class App : Application
         Shell?.ToggleRun();
     }
 
+    /// <summary>
+    /// The stop shortcut. A global hotkey is delivered to the app no matter which program has the focus and even
+    /// when the window is hidden in the tray, and cancelling a run's token ends its wait or trigger at once, so
+    /// nothing the sequence was about to do happens.
+    /// </summary>
+    private void OnPanicPressed(object? sender, EventArgs e)
+    {
+        int stopped = Shell?.StopAll() ?? 0;
+        Shell?.ReportStatus(stopped == 0
+            ? "Stop shortcut (" + Settings.PanicHotkey.Describe() + "): nothing was running."
+            : "Stop shortcut (" + Settings.PanicHotkey.Describe() + "): stopping " + stopped + " sequence(s).");
+    }
+
     private void CreateTrayIcon()
     {
         try
@@ -235,6 +249,12 @@ public partial class App : Application
         {
             Shell?.ReportStatus("The tray icon could not be created: " + exception.Message);
         }
+    }
+
+    /// <summary>The shortcut written after a tray menu entry, or nothing when that shortcut is switched off.</summary>
+    private static string ShortcutText(HotkeyDefinition hotkey)
+    {
+        return hotkey.IsEmpty ? string.Empty : " (" + hotkey.Describe() + ")";
     }
 
     /// <summary>
@@ -265,8 +285,8 @@ public partial class App : Application
         }
 
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Start / stop the selected sequence", null, (_, _) => Shell?.ToggleRun());
-        menu.Items.Add("Stop every running sequence", null, (_, _) => Shell?.StopAll());
+        menu.Items.Add("Start / stop the selected sequence" + ShortcutText(Settings.ToggleRunHotkey), null, (_, _) => Shell?.ToggleRun());
+        menu.Items.Add("Stop every running sequence" + ShortcutText(Settings.PanicHotkey), null, (_, _) => Shell?.StopAll());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitApplication());
     }

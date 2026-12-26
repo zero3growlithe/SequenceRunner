@@ -25,6 +25,9 @@ public sealed class HotkeyService : IDisposable
 
     public event EventHandler? ToggleRunPressed;
 
+    /// <summary>Raised for the stop shortcut, which ends every running sequence.</summary>
+    public event EventHandler? PanicPressed;
+
     public HotkeyService(AppSettings settings)
     {
         this.settings = settings;
@@ -56,6 +59,7 @@ public sealed class HotkeyService : IDisposable
         LastError = string.Empty;
         RegisterOne(GlobalHotkey.CapturePosition, current.CapturePositionHotkey, "capture position");
         RegisterOne(GlobalHotkey.ToggleRun, current.ToggleRunHotkey, "start/stop");
+        RegisterOne(GlobalHotkey.PanicStop, current.PanicHotkey, "stop everything");
     }
 
     private void RegisterOne(GlobalHotkey id, HotkeyDefinition definition, string label)
@@ -90,6 +94,7 @@ public sealed class HotkeyService : IDisposable
         }
         Win32Input.UnregisterHotKey(source.Handle, (int)GlobalHotkey.CapturePosition);
         Win32Input.UnregisterHotKey(source.Handle, (int)GlobalHotkey.ToggleRun);
+        Win32Input.UnregisterHotKey(source.Handle, (int)GlobalHotkey.PanicStop);
     }
 
     private IntPtr WindowProcedure(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -108,6 +113,11 @@ public sealed class HotkeyService : IDisposable
         {
             handled = true;
             ToggleRunPressed?.Invoke(this, EventArgs.Empty);
+        }
+        else if (id == (int)GlobalHotkey.PanicStop)
+        {
+            handled = true;
+            PanicPressed?.Invoke(this, EventArgs.Empty);
         }
         return IntPtr.Zero;
     }

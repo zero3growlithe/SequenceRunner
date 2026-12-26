@@ -29,6 +29,16 @@ public sealed class AppSettings
 
     public HotkeyDefinition ToggleRunHotkey { get; set; } = new HotkeyDefinition { Modifiers = HotkeyModifiers.Control | HotkeyModifiers.Alt, Key = "F9" };
 
+    /// <summary>
+    /// Stops every running sequence from any program, whatever has the focus — the way out when a run starts
+    /// clicking or typing in the wrong place. Three modifiers so it cannot be hit by accident.
+    /// </summary>
+    public HotkeyDefinition PanicHotkey { get; set; } = new HotkeyDefinition
+    {
+        Modifiers = HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Shift,
+        Key = "P",
+    };
+
     /// <summary>Bot token of the Telegram bot used by the notification action.</summary>
     public string TelegramBotToken { get; set; } = string.Empty;
 
@@ -59,6 +69,7 @@ public sealed class AppSettings
             StartHidden = StartHidden,
             CapturePositionHotkey = CapturePositionHotkey.Clone(),
             ToggleRunHotkey = ToggleRunHotkey.Clone(),
+            PanicHotkey = PanicHotkey.Clone(),
             TelegramBotToken = TelegramBotToken,
             TelegramChatId = TelegramChatId,
             LastSequenceId = LastSequenceId,

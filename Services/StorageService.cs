@@ -244,6 +244,11 @@ public static class StorageService
                 {
                     settings.CapturePositionHotkey ??= new HotkeyDefinition { Modifiers = HotkeyModifiers.None, Key = "Insert" };
                     settings.ToggleRunHotkey ??= new HotkeyDefinition();
+                    settings.PanicHotkey ??= new HotkeyDefinition
+                    {
+                        Modifiers = HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Shift,
+                        Key = "P",
+                    };
                     return settings;
                 }
             }
