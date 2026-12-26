@@ -259,6 +259,40 @@
                     <TextBlock x:Name="KeyHint"
                                Style="{StaticResource HintTextStyle}"
                                Margin="0,8,0,0" />
+                    <Border Background="{StaticResource SurfaceAltBrush}"
+                            BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="12,10"
+                            Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Or set the combination by hand" FontWeight="SemiBold" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <CheckBox x:Name="KeyCtrlCheckBox"
+                                          Content="Ctrl"
+                                          Margin="0,0,18,0"
+                                          Click="ManualKeys_Changed" />
+                                <CheckBox x:Name="KeyShiftCheckBox"
+                                          Content="Shift"
+                                          Margin="0,0,18,0"
+                                          Click="ManualKeys_Changed" />
+                                <CheckBox x:Name="KeyAltCheckBox"
+                                          Content="Alt"
+                                          Margin="0,0,18,0"
+                                          Click="ManualKeys_Changed" />
+                                <CheckBox x:Name="KeyWinCheckBox"
+                                          Content="Win"
+                                          Click="ManualKeys_Changed" />
+                            </WrapPanel>
+                            <ComboBox x:Name="KeyNameComboBox"
+                                      Margin="0,10,0,0"
+                                      SelectionChanged="KeyNameComboBox_SelectionChanged" />
+                            <TextBlock Style="{StaticResource HintTextStyle}"
+                                       Margin="0,8,0,0"
+                                       TextWrapping="Wrap"
+                                       Text="Tab, Enter, Esc and the arrow keys cannot be recorded by pressing them — they move the focus on instead — so pick them here, with whatever modifiers you need." />
+                        </StackPanel>
+                    </Border>
                     <Grid Margin="0,16,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

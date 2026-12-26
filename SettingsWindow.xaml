@@ -141,14 +141,15 @@
                             <TextBox x:Name="SettingsPathTextBox"
                                      Grid.Column="0"
                                      TextChanged="SettingsPath_TextChanged" />
-                            <Button Grid.Column="1" Content="Browse…" Click="BrowseSettings_Click" Margin="8,0,0,0" />
-                            <Button Grid.Column="2" Content="Default" Click="DefaultSettings_Click" Margin="8,0,0,0" />
+                            <Button x:Name="BrowseSettingsButton" Grid.Column="1" Content="Browse…" Click="BrowseSettings_Click" Margin="8,0,0,0" />
+                            <Button x:Name="DefaultSettingsButton" Grid.Column="2" Content="Default" Click="DefaultSettings_Click" Margin="8,0,0,0" />
                         </Grid>
                         <TextBlock x:Name="DefaultSettingsPathTextBlock"
                                    Style="{StaticResource HintTextStyle}"
                                    Margin="0,8,0,0" />
-                        <TextBlock Text="Leave empty for the default. A settings.json placed next to SequenceRunner.exe is picked up on its own, which is what makes a copied folder portable; this box moves the file somewhere else and the app keeps using it from then on. A relative path is taken from the program folder, and the default sequences file follows the settings file."
+                        <TextBlock Text="Leave empty for the default. A settings.json placed next to SequenceRunner.exe is picked up on its own, which is what makes a copied folder portable; this box moves the file somewhere else and the app keeps using it from then on. A relative path is taken from the program folder, and the default sequences file follows the settings file. Put an empty file named portable.flag next to the program instead and both files stay in the program folder — these two boxes are then locked."
                                    Style="{StaticResource HintTextStyle}"
+                                   TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
@@ -169,8 +170,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="ConfigPathTextBox" Grid.Column="0" />
-                            <Button Grid.Column="1" Content="Browse…" Click="Browse_Click" Margin="8,0,0,0" />
-                            <Button Grid.Column="2" Content="Default" Click="DefaultPath_Click" Margin="8,0,0,0" />
+                            <Button x:Name="BrowseConfigButton" Grid.Column="1" Content="Browse…" Click="Browse_Click" Margin="8,0,0,0" />
+                            <Button x:Name="DefaultConfigButton" Grid.Column="2" Content="Default" Click="DefaultPath_Click" Margin="8,0,0,0" />
                         </Grid>
                         <TextBlock x:Name="DefaultPathTextBlock"
                                    Style="{StaticResource HintTextStyle}"

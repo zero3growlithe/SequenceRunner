@@ -43,7 +43,9 @@ Triggers:
 Actions:
 
 * **mouse click** at a screen position (left/right/middle, single or double),
-* **key combination** (for example `Ctrl+Shift+S`), repeated if wanted,
+* **key combination** (for example `Ctrl+Shift+S`), repeated if wanted — recorded by pressing it, or set by
+  hand with the **Ctrl / Shift / Alt / Win** check boxes and a list of every key, which is the only way to get
+  **Tab**, Enter, Esc and the arrow keys: pressing those moves the focus on instead of being recorded,
 * **type a text**,
 * **pause**,
 * **switch to a window** of a running program — picked from the list of open windows, so the clicks and keys
@@ -74,9 +76,10 @@ again to fold the box away. The line at the bottom of the window only tells what
 was started, stopped or ended. The divider between the sequence list and the steps can be **dragged** to make
 the Sequences panel wider or narrower; the width is remembered for the next start.
 
-**Delete** removes the selected step, or the selected sequence after asking. **Ctrl+Z** and **Ctrl+Y** undo
-and redo adding, removing, editing and moving steps (Ctrl+Shift+Z is a second redo); inside a text box those
-keys keep their usual meaning.
+**Delete** removes the selected step, or the selected sequence after asking. **Ctrl+D** puts a copy of the
+selected step — a wait or an action — right behind it and selects the copy, so a step that differs in one field
+starts from a near-match. **Ctrl+Z** and **Ctrl+Y** undo and redo adding, removing, editing, duplicating and
+moving steps (Ctrl+Shift+Z is a second redo); inside a text box those keys keep their usual meaning.
 
 ## Defining a click position (or a screen region) with the shortcut
 
@@ -116,8 +119,16 @@ The version of the running build is shown next to the application name in the he
 The app touches `%APPDATA%\SequenceRunner` only for its default files. To carry it on a USB stick:
 
 1. Copy the program files to the stick.
-2. Put a `settings.json` next to `SequenceRunner.exe` — it is picked up on its own, no setting has to be
-   changed (the footer of the Settings window shows which file is in use).
+2. Put an empty file named `portable.flag` next to `SequenceRunner.exe`. That is the whole switch: both
+   `settings.json` and `sequences.json` are then created and read in the program folder, and nothing outside
+   it — including the path remembered in `%APPDATA%` — is looked at, so the stick carries everything to any
+   PC. The two path boxes in Settings are locked while the flag is there and the window says where the files
+   are. Delete the flag to go back to `%APPDATA%`.
+   Without the flag a `settings.json` placed next to `SequenceRunner.exe` is still picked up on its own, no
+   setting has to be changed (the footer of the Settings window shows which file is in use).
+   A portable start begins from the files in its own folder, so bring an existing setup along: copy
+   `settings.json` and `sequences.json` out of `%APPDATA%\SequenceRunner` into the folder before the first
+   start.
 3. Leave the two path boxes empty, or write a **relative** path such as `sequences.json` or `data\settings.json`:
    a relative settings path is taken from the program folder and a relative sequences path from the folder the
    settings file lives in. Nothing then depends on the drive letter, so `E:\` or `F:\` both work.

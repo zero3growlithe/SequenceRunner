@@ -52,7 +52,8 @@ public partial class MainWindow : Window
         SequencesListBox.ItemsSource = sequences;
         StepsListBox.ItemsSource = rows;
         HintTextBlock.Text = App.Settings.CapturePositionHotkey.Describe()
-            + " adds a click at the cursor · Delete removes · Ctrl+Z / Ctrl+Y undo and redo · both shortcuts live in Settings";
+            + " adds a click at the cursor · Delete removes · Ctrl+D duplicates · Ctrl+Z / Ctrl+Y undo and redo"
+            + " · both shortcuts live in Settings";
 
         ApplyWindowOptions();
         ReloadSequences();
@@ -767,6 +768,33 @@ public partial class MainWindow : Window
             e.Handled = true;
             Redo();
         }
+        else if (e.Key == Key.D && !shift)
+        {
+            e.Handled = true;
+            DuplicateStep();
+        }
+    }
+
+    /// <summary>
+    /// Puts a copy of the selected step right behind it — the wait or the action — and selects the copy, so a
+    /// step that differs in one field can be made by pressing Ctrl+D and editing the copy. The undo snapshot is
+    /// taken before the insert, like every other change to the step list.
+    /// </summary>
+    private void DuplicateStep()
+    {
+        StepRow? row = SelectedRow;
+        SequenceDefinition? sequence = SelectedSequence;
+        if (row is null || sequence is null)
+        {
+            return;
+        }
+        PushUndo("duplicate step " + (row.Index + 1));
+        SequenceStep copy = Clone(row.Step);
+        sequence.Steps.Insert(row.Index + 1, copy);
+        SaveSequences();
+        RefreshSteps();
+        StepsListBox.SelectedIndex = Math.Min(row.Index + 1, rows.Count - 1);
+        ReportStatus("Step " + (row.Index + 2) + " added, a copy of step " + (row.Index + 1) + ": " + copy.Describe());
     }
 
     private void StepsListBox_KeyDown(object sender, KeyEventArgs e)

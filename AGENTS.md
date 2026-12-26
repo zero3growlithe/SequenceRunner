@@ -53,12 +53,20 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
   pointer. A relative path is resolved against the program folder (settings) or the settings folder
   (sequences), never against the current directory — the app is started from shortcuts with other working
   directories.
+* **`portable.flag` next to the program outranks everything else.** An empty marker file, and its mere
+  existence is the switch (`StorageService.IsPortable`): `ResolveSettingsPath`, `AutomaticSettingsPath`,
+  `UseSettingsPath` and `ResolveSequencesPath` all return the program folder for both `settings.json` and
+  `sequences.json` and the `%APPDATA%` pointer is neither read nor written, so a stick that was plugged into
+  another PC cannot pick up that PC's remembered path. The Settings window locks the two location boxes while
+  the flag is there and says so — do not let a typed path move the files out of a portable folder.
 * **Every sequence runs on its own.** `MainWindow.runs` maps a sequence id to a cancellation source; the
   per-row Run/Stop button, the header button, the global shortcut and the tray menu all go through
   `ToggleRun`/`StartSequence`/`StopSequence`. Never reintroduce a single "current run" field.
 * **Step changes go through `PushUndo` first.** Every mutation of `sequence.Steps` (insert, edit, delete,
-  move, drop) captures a deep copy of the list beforehand; `Undo`/`Redo` swap snapshots and reselect the
-  sequence. A new mutation path that forgets `PushUndo` silently breaks Ctrl+Z.
+  duplicate, move, drop) captures a deep copy of the list beforehand; `Undo`/`Redo` swap snapshots and
+  reselect the sequence. A new mutation path that forgets `PushUndo` silently breaks Ctrl+Z. Ctrl+D
+  (`MainWindow.DuplicateStep`) inserts the copy through `Clone`, so a field added to a step must be copied
+  there too.
 * **The dark theme templates controls, not just colours them.** Adding a control that paints its own chrome
   (a new popup, a progress bar, a calendar) means adding an implicit `Style` in `Themes/Dark.xaml`, otherwise
   it comes out light.
@@ -86,6 +94,13 @@ Do not add a build step that needs a locally installed SDK; push and read the CI
   (SendInput, key chords, text, Telegram), `HotkeyService`, `CaptureBus`, `StorageService`,
   `SingleInstanceGuard`, `StartupRegistration` (Run key), `AppIcon` (drawn at run time), `AppInfo`.
 * `Controls/HotkeyTextBox.cs` — read-only capture box used by the settings and by the key-press action.
+* `Controls/KeyboardKeyCatalog.cs` — the list of keys the step editor offers for a key-press action, in
+  keyboard order (letters, the number row, F1–F24, then the rest). It is what makes **Tab**, Enter, Esc and
+  the arrows selectable: they cannot be recorded by pressing them because the press moves the focus.
+  Names are looked up in the `Key` enum at start-up and unknown ones are dropped, so the catalog holds no
+  compile-time reference to an enum member that could differ between WPF versions; the step editor's four
+  modifier check boxes and the list both write into `HotkeyTextBox.Hotkey`, which stays the one value the
+  step is built from.
 * `*.xaml` at the root — main window, step editor, settings, text prompt.
 * `Native/Win32Input.cs` — every P/Invoke in one place (`SendInput`, `GetCursorPos`, `RegisterHotKey`,
   `GetForegroundWindow`, …).

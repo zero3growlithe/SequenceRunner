@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
+using SequenceRunner.Controls;
 using SequenceRunner.Models;
 using SequenceRunner.Native;
 using SequenceRunner.Services;
@@ -56,12 +57,16 @@ public partial class StepEditorWindow : Window
 
     private bool suppressKindEvents;
 
+    /// <summary>True while the key box and the hand-picked combination are being copied into each other.</summary>
+    private bool suppressKeySync;
+
     /// <summary>Base64 PNG of the area to look for; edited only by the capture and clear buttons.</summary>
     private string templateImage = string.Empty;
 
     public StepEditorWindow(SequenceStep step)
     {
         InitializeComponent();
+        KeyNameComboBox.ItemsSource = KeyboardKeyCatalog.All;
 
         captureHandler = OnCaptured;
         Title = step.Kind == StepKind.Trigger ? "Wait step" : "Action step";
@@ -83,6 +88,8 @@ public partial class StepEditorWindow : Window
         RebuildKinds();
         UpdateHints();
         UpdatePanels();
+
+        KeyPressBox.HotkeyChanged += (_, _) => SyncManualKeysFromBox();
 
         // The pickers report what they hold, so a choice or a typed name is always visible.
         ProcessComboBox.SelectionChanged += (_, _) => UpdateProcessHint();
@@ -141,6 +148,7 @@ public partial class StepEditorWindow : Window
         MouseButtonComboBox.ItemsSource = new[] { "Left", "Right", "Middle" };
         MouseButtonComboBox.SelectedIndex = (int)action.Button;
         KeyPressBox.Hotkey = HotkeyDefinition.ParseText(action.Keys);
+        SyncManualKeysFromBox();
         KeyRepeatTextBox.Text = action.KeyRepeat.ToString(CultureInfo.InvariantCulture);
         TypeTextBox.Text = action.Text;
         ActionDelayTextBox.Text = Text(action.DelaySeconds);
@@ -308,7 +316,7 @@ public partial class StepEditorWindow : Window
             ? "Now move the cursor to the opposite corner and press " + shortcut + "."
             : "Press " + shortcut + " anywhere for the first corner, then again for the opposite corner.";
         ClickHint.Text = "Press " + shortcut + " anywhere with the cursor where the click belongs; the window comes back by itself.";
-        KeyHint.Text = "Click the box, then press the combination. Backspace clears it.";
+        KeyHint.Text = "Click the box, then press the combination. Backspace clears it. The list underneath sets the keys the box cannot catch.";
         TelegramHint.Text = "Uses the bot token from the settings. Leave the chat id empty to use the one from the settings.";
         UpdateProcessHint();
         UpdateWindowHint();
@@ -653,6 +661,74 @@ public partial class StepEditorWindow : Window
         string day = target.Date == now.Date ? "today" : "tomorrow";
         ClockHint.Text = "Next " + label + " is " + day + ", " + TriggerDefinition.DurationText((target - now).TotalSeconds)
             + " from now. The wait holds across midnight, and a PC that slept through the time carries on right after waking.";
+    }
+
+    // ── Key combination by hand ─────────────────────────────────────────────
+
+    /// <summary>Copies what the capture box holds into the modifier boxes and the key list.</summary>
+    private void SyncManualKeysFromBox()
+    {
+        suppressKeySync = true;
+        try
+        {
+            HotkeyDefinition hotkey = KeyPressBox.Hotkey;
+            KeyCtrlCheckBox.IsChecked = (hotkey.Modifiers & HotkeyModifiers.Control) != 0;
+            KeyShiftCheckBox.IsChecked = (hotkey.Modifiers & HotkeyModifiers.Shift) != 0;
+            KeyAltCheckBox.IsChecked = (hotkey.Modifiers & HotkeyModifiers.Alt) != 0;
+            KeyWinCheckBox.IsChecked = (hotkey.Modifiers & HotkeyModifiers.Windows) != 0;
+            // A recorded key that is not in the list clears the choice: leaving the previous entry selected
+            // would let the next tick of a modifier box silently write that stale key into the combination.
+            KeyNameComboBox.SelectedItem = KeyboardKeyCatalog.Find(hotkey.Key);
+        }
+        finally
+        {
+            suppressKeySync = false;
+        }
+    }
+
+    /// <summary>
+    /// Writes the hand-picked combination into the capture box, which is the one place the step is built from,
+    /// so the two ways of setting a key can never disagree.
+    /// </summary>
+    private void ApplyManualKeys()
+    {
+        if (suppressKeySync)
+        {
+            return;
+        }
+        HotkeyModifiers modifiers = HotkeyModifiers.None;
+        if (KeyCtrlCheckBox.IsChecked == true)
+        {
+            modifiers |= HotkeyModifiers.Control;
+        }
+        if (KeyShiftCheckBox.IsChecked == true)
+        {
+            modifiers |= HotkeyModifiers.Shift;
+        }
+        if (KeyAltCheckBox.IsChecked == true)
+        {
+            modifiers |= HotkeyModifiers.Alt;
+        }
+        if (KeyWinCheckBox.IsChecked == true)
+        {
+            modifiers |= HotkeyModifiers.Windows;
+        }
+        string keyName = (KeyNameComboBox.SelectedItem as KeyboardKey)?.Name ?? string.Empty;
+        if (keyName.Length == 0 && modifiers == HotkeyModifiers.None)
+        {
+            return;
+        }
+        KeyPressBox.Hotkey = new HotkeyDefinition { Modifiers = modifiers, Key = keyName };
+    }
+
+    private void ManualKeys_Changed(object sender, RoutedEventArgs e)
+    {
+        ApplyManualKeys();
+    }
+
+    private void KeyNameComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ApplyManualKeys();
     }
 
     // ── Saving ──────────────────────────────────────────────────────────────

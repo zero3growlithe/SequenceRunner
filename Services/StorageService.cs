@@ -33,6 +33,19 @@ public static class StorageService
     /// </summary>
     public static string PortableSettingsPath => Path.Combine(AppContext.BaseDirectory, "settings.json");
 
+    /// <summary>Marker file that makes a folder portable. Its presence is the whole switch.</summary>
+    public const string PortableFlagName = "portable.flag";
+
+    public static string PortableFlagPath => Path.Combine(AppContext.BaseDirectory, PortableFlagName);
+
+    /// <summary>
+    /// True when portable.flag sits next to the program. An explicit marker rather than a guess: with it both
+    /// files — settings.json and sequences.json — live in the program folder, they are created there even
+    /// before they exist, and the remembered location in %APPDATA% is not read, so a copy of the whole folder
+    /// carries everything and leaves no trace on the machine it ran on.
+    /// </summary>
+    public static bool IsPortable => File.Exists(PortableFlagPath);
+
     /// <summary>Remembers a settings file outside the default folder, so the next start finds it again.</summary>
     private static string PointerPath => Path.Combine(DataDirectory, "settings-path.txt");
 
@@ -42,18 +55,27 @@ public static class StorageService
     public static string DefaultSequencesPath => Path.Combine(SettingsFolder, "sequences.json");
 
     /// <summary>
-    /// The settings file with no choice of the user's own: a settings.json beside the program (portable), else
-    /// the default in %APPDATA%.
+    /// The settings file with no choice of the user's own: portable.flag or a settings.json beside the program,
+    /// else the default in %APPDATA%.
     /// </summary>
-    public static string AutomaticSettingsPath => File.Exists(PortableSettingsPath) ? PortableSettingsPath : DefaultSettingsPath;
+    public static string AutomaticSettingsPath =>
+        IsPortable || File.Exists(PortableSettingsPath) ? PortableSettingsPath : DefaultSettingsPath;
 
     /// <summary>
-    /// Picks the settings file for this run, in this order: the path remembered from the settings window, a
-    /// settings.json next to the program (portable), then the default in %APPDATA%. A remembered file whose
-    /// folder is missing is skipped instead of holding the app hostage to a drive that is not plugged in.
+    /// Picks the settings file for this run, in this order: portable.flag next to the program, the path
+    /// remembered from the settings window, a settings.json next to the program (portable), then the default in
+    /// %APPDATA%. A remembered file whose folder is missing is skipped instead of holding the app hostage to a
+    /// drive that is not plugged in.
     /// </summary>
     public static string ResolveSettingsPath()
     {
+        // The flag is the user saying "this folder travels": nothing outside it is read, so a run from a USB
+        // stick cannot pick up the path remembered on the machine it happens to be plugged into.
+        if (IsPortable)
+        {
+            SettingsPath = PortableSettingsPath;
+            return SettingsPath;
+        }
         string remembered = string.Empty;
         try
         {
@@ -99,6 +121,13 @@ public static class StorageService
     /// </summary>
     public static void UseSettingsPath(string chosen)
     {
+        if (IsPortable)
+        {
+            // portable.flag decides: a path typed into the settings window cannot move the file out of the
+            // program folder, and no pointer is written to %APPDATA%.
+            SettingsPath = PortableSettingsPath;
+            return;
+        }
         string text = (chosen ?? string.Empty).Trim().Trim('"');
         if (text.Length == 0)
         {
@@ -167,6 +196,12 @@ public static class StorageService
     /// <summary>The sequences file in use, honouring the location chosen in the settings.</summary>
     public static string ResolveSequencesPath(AppSettings settings)
     {
+        // In a portable folder both files sit next to the program; a path typed on another machine must not
+        // pull the sequences file out of it.
+        if (IsPortable)
+        {
+            return DefaultSequencesPath;
+        }
         return ResolveDataFile(settings.ConfigFilePath, DefaultSequencesPath);
     }
 

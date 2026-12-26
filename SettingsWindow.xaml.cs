@@ -46,6 +46,20 @@ public partial class SettingsWindow : Window
         FooterHintTextBlock.Text = AppInfo.ProductName + " " + AppInfo.DisplayVersion
             + " — settings are stored in " + StorageService.SettingsPath;
         StartHiddenCheckBox.IsEnabled = StartWithWindowsCheckBox.IsChecked == true;
+
+        if (StorageService.IsPortable)
+        {
+            // portable.flag next to the program decides where both files live, so the two location boxes show
+            // that instead of a choice: typing a path here could not move anything anyway.
+            SettingsPathTextBox.IsEnabled = false;
+            BrowseSettingsButton.IsEnabled = false;
+            DefaultSettingsButton.IsEnabled = false;
+            ConfigPathTextBox.IsEnabled = false;
+            BrowseConfigButton.IsEnabled = false;
+            DefaultConfigButton.IsEnabled = false;
+            DefaultSettingsPathTextBlock.Text = "portable.flag is next to the program: settings stay at " + StorageService.PortableSettingsPath;
+            DefaultPathTextBlock.Text = "sequences stay at " + StorageService.DefaultSequencesPath;
+        }
     }
 
     /// <summary>The edited settings, set when the dialog is confirmed.</summary>
